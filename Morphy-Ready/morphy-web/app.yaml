@@ -1,0 +1,36 @@
+runtime: python313
+service: default
+entrypoint: gunicorn -b :$PORT --worker-class gthread --workers 1 --threads 4 --worker-tmp-dir /tmp --timeout 180 --graceful-timeout 30 --log-file - --error-logfile - morphy_web.wsgi:application
+
+instance_class: F2
+
+automatic_scaling:
+  min_instances: 0
+  max_instances: 10
+  target_cpu_utilization: 0.65
+
+handlers:
+  - url: /static
+    static_dir: static
+  - url: /.*
+    script: auto
+
+env_variables:
+  DJANGO_SETTINGS_MODULE: "morphy_web.settings"
+  DJANGO_DEBUG: "false"
+  DJANGO_SECRET_KEY: "wai-yan-2005-morphy"
+  DJANGO_ALLOWED_HOSTS: ".appspot.com,localhost"
+  DJANGO_CSRF_TRUSTED_ORIGINS: "https://*.appspot.com"
+
+  # MORPHY_API_BASE: "http://localhost:8081"
+  GCP_PROJECT_ID: "morphyplatform"
+  GCS_PROJECT_ID: "morphyplatform"
+  PUBSUB_PROJECT_ID: "morphyplatform"
+  GCS_BUCKET: "morphy_bucket"
+  PUBSUB_TOPIC: "morphy-jobs"
+  PUBSUB_SUBSCRIPTION: "morphy-worker-sub"
+  MORPHY_WEB_STATUS_JSON_READ_LIMIT_BYTES: "2097152"
+  MORPHY_WEB_STATE_MAX_ITERATIONS: "30"
+  MORPHY_WEB_STATE_MAX_PRODUCED_IDS: "20"
+  MORPHY_WEB_STATE_MAX_FAILURES: "20"
+  MORPHY_WEB_REPLAY_MAX_EVENTS: "2000"

@@ -1,0 +1,3670 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Morphy Cloud</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" type="image/x-icon" href="{% static 'fav.ico' %}" />
+    <meta name="csrf-token" content="{{ csrf_token }}" />
+    <style>
+      @import url("https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap");
+      :root {
+        --bg-1: #f6f9ff;
+        --bg-2: #eef5ff;
+        --card: rgba(255, 255, 255, 0.9);
+        --workspace-surface: rgba(255, 255, 255, 0.94);
+        --card-border: #dbe8ff;
+        --text: #12233a;
+        --muted: #546278;
+        --ok: #156a3d;
+        --danger: #b3303a;
+        --primary: #2f5fff;
+        --primary-dark: #2449c9;
+        --chip: #eef3ff;
+      }
+      html {
+        height: 100%;
+      }
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+      body {
+        font-family: "Sora", "Segoe UI", Tahoma, sans-serif;
+        color: var(--text);
+        margin: 0;
+        padding: 8px;
+        min-height: 100vh;
+        background: #e5e7eb;
+      }
+      .app-shell {
+        display: grid;
+        grid-template-columns: 244px minmax(0, 1fr);
+        gap: 16px;
+        max-width: 1720px;
+        margin: 0 auto;
+      }
+      .sidebar {
+        position: sticky;
+        top: 12px;
+        align-self: start;
+        border: 1px solid #d5e3ff;
+        border-radius: 14px;
+        padding: 14px 12px;
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(244, 250, 255, 0.92));
+        box-shadow: 0 12px 28px rgba(19, 56, 112, 0.08);
+      }
+      .brand-title {
+        margin: 0;
+        letter-spacing: -0.02em;
+      }
+      .brand-subtitle {
+        margin: 6px 0 0 0;
+        color: #506282;
+        font-size: 12px;
+        line-height: 1.5;
+      }
+      .sidebar-nav {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        margin-top: 16px;
+      }
+      .nav-link {
+        width: 100%;
+        text-align: left;
+        border-radius: 10px;
+        padding: 9px 10px;
+        border: 1px solid #d9e6ff;
+        background: linear-gradient(180deg, #f7fbff, #edf4ff);
+        color: #1a3464;
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .nav-link.active {
+        border-color: #9ab7ff;
+        background: linear-gradient(180deg, #eaf1ff, #dde9ff);
+        box-shadow: inset 0 0 0 1px rgba(47, 95, 255, 0.2);
+      }
+      .nav-link.is-disabled {
+        opacity: 0.5;
+      }
+      .main-content {
+        min-width: 0;
+      }
+      .console-view {
+        display: none;
+      }
+      .console-view.active {
+        display: block;
+      }
+      .page-header {
+        margin-bottom: 12px;
+      }
+      .page-title {
+        margin: 0;
+        font-size: 28px;
+        letter-spacing: -0.02em;
+      }
+      .page-subtitle {
+        margin: 6px 0 0 0;
+        color: #4d5f7b;
+        font-size: 13px;
+      }
+      .workspace-grid {
+        display: grid;
+        gap: 14px;
+      }
+      .workspace-grid.two-col {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .workspace-grid.one-col {
+        grid-template-columns: 1fr;
+      }
+      .monitor-stack {
+        display: grid;
+        gap: 14px;
+      }
+      .monitoring-card {
+        border-color: #d6e4ff;
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(242, 248, 255, 0.94));
+      }
+      .results-card {
+        border-style: dashed;
+      }
+      .card {
+        border: 1px solid var(--card-border);
+        border-radius: 14px;
+        padding: 20px;
+        margin-bottom: 16px;
+        background: var(--workspace-surface);
+        backdrop-filter: blur(6px);
+        box-shadow: 0 10px 24px rgba(16, 44, 90, 0.06);
+      }
+      .fold-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 10px;
+      }
+      .fold-title {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+      }
+      .fold-toggle {
+        padding: 6px 10px;
+        font-size: 12px;
+      }
+      .foldable-card.collapsed .fold-body {
+        display: none;
+      }
+      .foldable-card.collapsed .fold-header {
+        margin-bottom: 0;
+      }
+      .row {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        margin-bottom: 8px;
+        flex-wrap: wrap;
+      }
+      .session-actions {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        align-items: center;
+      }
+      .session-load {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      .session-load input[type="text"] {
+        min-width: 360px;
+      }
+      .kv-row {
+        display: grid;
+        grid-template-columns: 150px 1fr;
+        gap: 8px;
+        align-items: baseline;
+        margin-bottom: 6px;
+      }
+      .kv-row .key {
+        font-weight: 700;
+      }
+      .kv-row .value {
+        word-break: break-word;
+      }
+      .upload-row {
+        display: grid;
+        grid-template-columns: 230px minmax(260px, 1fr) auto;
+        gap: 10px;
+        align-items: center;
+        margin-bottom: 10px;
+      }
+      .upload-row label {
+        font-weight: 600;
+      }
+      .upload-row input[type="file"] {
+        width: 100%;
+      }
+      .muted {
+        color: var(--muted);
+      }
+      .ok {
+        color: var(--ok);
+      }
+      .error {
+        color: var(--danger);
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+      th,
+      td {
+        border-bottom: 1px solid #e8edf5;
+        text-align: left;
+        padding: 10px 8px;
+        font-size: 13px;
+      }
+      td {
+        vertical-align: top;
+      }
+      th {
+        color: #33445d;
+        background: #f7faff;
+        position: sticky;
+        top: 0;
+        z-index: 1;
+      }
+      .file-path-cell {
+        white-space: normal;
+        overflow-wrap: anywhere;
+        word-break: break-word;
+      }
+      .actions {
+        display: flex;
+        gap: 8px;
+      }
+      button {
+        border: 1px solid #c9d8fb;
+        border-radius: 10px;
+        padding: 7px 12px;
+        font-family: inherit;
+        font-size: 13px;
+        font-weight: 600;
+        background: linear-gradient(180deg, #f8fbff, #eef4ff);
+        color: #18305f;
+        cursor: pointer;
+        transition: all 0.16s ease;
+      }
+      button:hover:not(:disabled) {
+        transform: translateY(-1px);
+        border-color: #b6cbff;
+        box-shadow: 0 8px 16px rgba(47, 95, 255, 0.12);
+      }
+      input,
+      select {
+        border: 1px solid #cfdbef;
+        border-radius: 9px;
+        padding: 6px 9px;
+        font-family: inherit;
+        font-size: 13px;
+        color: #162944;
+        background: #ffffff;
+      }
+      input:focus,
+      select:focus {
+        outline: none;
+        border-color: #97b6ff;
+        box-shadow: 0 0 0 3px rgba(47, 95, 255, 0.12);
+      }
+      button:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      .mono {
+        font-family: "JetBrains Mono", Consolas, "Courier New", monospace;
+      }
+      .small {
+        font-size: 12px;
+      }
+      ul {
+        margin: 6px 0 0 20px;
+      }
+      .guide-grid {
+        display: grid;
+        gap: 10px;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      }
+      .guide-block {
+        border: 1px solid #e4ebf8;
+        border-radius: 10px;
+        padding: 10px;
+        background: linear-gradient(180deg, #ffffff, #f6f9ff);
+      }
+      .guide-block h4 {
+        margin: 0 0 8px 0;
+      }
+      .guide-block ol,
+      .guide-block ul {
+        margin-top: 4px;
+      }
+      .tip {
+        background: #eff5ff;
+        border-left: 3px solid #2f5fff;
+        padding: 8px 10px;
+        border-radius: 4px;
+      }
+      details {
+        margin-top: 8px;
+      }
+      summary {
+        cursor: pointer;
+        font-weight: 600;
+      }
+      .summary-grid {
+        display: grid;
+        gap: 10px;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .summary-cell {
+        border: 1px solid #deebff;
+        border-radius: 10px;
+        padding: 10px;
+        background: var(--workspace-surface);
+      }
+      .summary-cell-wide {
+        grid-column: span 2;
+      }
+      .summary-label {
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .summary-value {
+        font-size: 18px;
+        font-weight: 700;
+        margin-top: 4px;
+      }
+      .session-card .kv-row {
+        grid-template-columns: 92px 1fr;
+        gap: 4px;
+      }
+      .session-state-line {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px 14px;
+        white-space: normal;
+      }
+      .session-state-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .badge {
+        display: inline-block;
+        padding: 3px 8px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 700;
+      }
+      .badge-ok {
+        background: #e7f7ed;
+        color: #176a2d;
+        border: 1px solid #b8e4c5;
+      }
+      .badge-warn {
+        background: #fff4e5;
+        color: #8a4b00;
+        border: 1px solid #ffd8a8;
+      }
+      .badge-error {
+        background: #ffecec;
+        color: #8f1d1d;
+        border: 1px solid #ffb8b8;
+      }
+      .scroll-box {
+        max-height: 340px;
+        overflow: auto;
+        border: 1px solid #e8edf5;
+        border-radius: 10px;
+        background: #ffffff;
+      }
+      .scroll-box.table-box {
+        max-height: 360px;
+      }
+      .control-group {
+        border: 1px solid #e4ebf8;
+        border-radius: 10px;
+        padding: 10px;
+        margin-bottom: 10px;
+        background: var(--workspace-surface);
+      }
+      .control-title {
+        margin: 0 0 8px 0;
+        font-size: 14px;
+        font-weight: 700;
+      }
+      .pill {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 11px;
+        border: 1px solid #d8e4ff;
+        background: var(--chip);
+        margin-right: 6px;
+        color: #2f4d8f;
+      }
+      .inline-help {
+        margin-top: 4px;
+      }
+      .line-break {
+        flex-basis: 100%;
+        height: 0;
+      }
+      h1 {
+        margin: 0;
+        letter-spacing: -0.02em;
+      }
+      h3 {
+        margin-top: 0;
+        margin-bottom: 12px;
+      }
+      .app-subtitle {
+        margin: 4px 0 14px 0;
+        color: #4d5f7b;
+        font-size: 13px;
+      }
+      a {
+        color: var(--primary-dark);
+        text-decoration: none;
+      }
+      a:hover {
+        text-decoration: underline;
+      }
+      .toast-container {
+        position: fixed;
+        top: 14px;
+        right: 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        z-index: 3000;
+        pointer-events: none;
+      }
+      .toast {
+        min-width: 260px;
+        max-width: min(420px, calc(100vw - 30px));
+        border-radius: 10px;
+        border: 1px solid #dbe8ff;
+        box-shadow: 0 10px 24px rgba(16, 44, 90, 0.16);
+        background: #ffffff;
+        color: #15335b;
+        padding: 10px 12px;
+        font-size: 13px;
+        line-height: 1.4;
+        pointer-events: auto;
+        animation: toastIn 0.2s ease-out;
+      }
+      .toast-success {
+        border-color: #b8e4c5;
+        background: #f1fcf5;
+        color: #176a2d;
+      }
+      .toast-error {
+        border-color: #ffb8b8;
+        background: #fff3f3;
+        color: #8f1d1d;
+      }
+      .toast-hide {
+        opacity: 0;
+        transform: translateY(-4px);
+        transition: opacity 0.16s ease, transform 0.16s ease;
+      }
+      @keyframes toastIn {
+        from {
+          opacity: 0;
+          transform: translateY(-6px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+      .top-logout-btn {
+        position: fixed;
+        top: 14px;
+        right: 14px;
+        z-index: 3200;
+        display: none;
+      }
+      .replay-list {
+        display: grid;
+        gap: 8px;
+      }
+      .replay-item {
+        border: 1px solid #e1eaf9;
+        border-radius: 10px;
+        background: #ffffff;
+        padding: 6px 8px;
+      }
+      .replay-item summary {
+        cursor: pointer;
+        font-weight: 600;
+      }
+      .replay-item-body {
+        margin-top: 6px;
+      }
+      @media (max-width: 880px) {
+        body {
+          padding: 6px;
+        }
+        .app-shell {
+          grid-template-columns: 1fr;
+          gap: 10px;
+        }
+        .sidebar {
+          position: static;
+        }
+        .workspace-grid.two-col {
+          grid-template-columns: 1fr;
+        }
+        .row {
+          gap: 6px;
+        }
+        .summary-grid,
+        .guide-grid {
+          grid-template-columns: 1fr;
+        }
+        button {
+          padding: 8px 10px;
+        }
+        .kv-row {
+          grid-template-columns: 1fr;
+          gap: 2px;
+        }
+        .session-load input[type="text"] {
+          min-width: 100%;
+        }
+        .upload-row {
+          grid-template-columns: 1fr;
+          gap: 6px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <button id="topLogoutBtn" type="button" class="top-logout-btn">Logout</button>
+    <div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <h1 class="brand-title">Morphy Cloud</h1>
+        <p class="brand-subtitle">
+          Cloud console for Morphy workflow execution and monitoring.
+        </p>
+        <nav class="sidebar-nav">
+          <button
+            type="button"
+            class="nav-link"
+            data-view="user"
+          >
+            👤 User Profile
+          </button>
+          <button
+            type="button"
+            class="nav-link active"
+            data-view="workspace"
+          >
+            ⚙️ Workspace
+          </button>
+          <button type="button" class="nav-link" data-view="monitoring">
+            📈 Jobs / Monitoring
+          </button>
+          <button type="button" class="nav-link" data-view="manual">
+            📘 Manual Guide
+          </button>
+          <button id="sidebarLogoutBtn" type="button" class="nav-link" style="display: none">
+            🚪 Logout
+          </button>
+        </nav>
+      </aside>
+
+      <main class="main-content">
+        <section id="view-user" class="console-view">
+          <div class="page-header">
+            <h2 class="page-title">User Profile</h2>
+            <p class="page-subtitle">
+              Manage your account projects. Rename or delete owned projects.
+            </p>
+          </div>
+
+          <div class="card" data-section="My Projects">
+            <h3>My Projects</h3>
+            <div class="row" style="margin-bottom: 10px;">
+              <input
+                id="projectNameInput"
+                type="text"
+                placeholder="New project name"
+                title="Optional name for newly created project"
+                style="min-width: 220px"
+              />
+              <button id="createSessionBtn" type="button">Create Session</button>
+            </div>
+            <div class="scroll-box table-box">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Project Name</th>
+                    <th>Permission</th>
+                    <th>Project ID</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="userProjectsBody">
+                  <tr>
+                    <td colspan="4" class="muted">No projects.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="small muted" style="margin-top: 8px;">
+              Deleting a project permanently removes its uploads, outputs, and job files.
+            </div>
+          </div>
+        </section>
+
+        <section id="view-workspace" class="console-view active">
+          <div class="page-header">
+            <h2 class="page-title">Workspace</h2>
+            <p class="page-subtitle">
+              Main execution area for running Morphy workflow pipelines.
+            </p>
+          </div>
+
+          <div id="userAccountCard" class="card" data-section="User Account">
+            <h3>User Account</h3>
+            <div class="row">
+              <label class="small">Email:</label>
+              <input id="authEmailInput" type="email" placeholder="your.email@university.edu" style="min-width: 280px" />
+              <label class="small">Name:</label>
+              <input id="authNameInput" type="text" placeholder="Your Name (first login)" style="min-width: 220px" />
+              <label class="small">Password:</label>
+              <input id="authPasswordInput" type="password" placeholder="At least 8 chars" style="min-width: 220px" />
+              <button id="authRegisterBtn" type="button">Register</button>
+              <button id="authLoginBtn" type="button">Login</button>
+              <button id="authLogoutBtn" type="button">Logout</button>
+            </div>
+            <div class="small muted">
+              <strong>Status:</strong> <span id="authStateText">Not logged in</span>
+            </div>
+            <div class="small muted" style="margin-top: 4px">
+              <strong>Projects:</strong> <span id="authProjectsText">-</span>
+            </div>
+          </div>
+
+          <div class="workspace-grid two-col">
+            <div class="card" data-section="Run Summary">
+              <h3>Run Summary</h3>
+              <div class="summary-grid">
+                <div class="summary-cell">
+                  <div class="summary-label">Verdict</div>
+                  <div id="summaryVerdict" class="summary-value">
+                    <span class="badge badge-warn">NO DATA</span>
+                  </div>
+                </div>
+                <div class="summary-cell">
+                  <div class="summary-label">Iterations</div>
+                  <div id="summaryIterations" class="summary-value">0</div>
+                </div>
+                <div class="summary-cell">
+                  <div class="summary-label">Success / Skipped / Failed</div>
+                  <div id="summaryCounts" class="summary-value">0 / 0 / 0</div>
+                </div>
+                <div class="summary-cell">
+                  <div class="summary-label">Metamorphism Check</div>
+                  <div id="summaryMetamorphism" class="summary-value">Unknown</div>
+                </div>
+                <div class="summary-cell summary-cell-wide">
+                  <div class="summary-label">Test Pool (Latest Execute)</div>
+                  <div id="summaryTestPoolCounts" class="summary-value">0 / 0 passed</div>
+                </div>
+              </div>
+              <div class="row" style="margin-top: 10px">
+                <strong>Summary note:</strong>
+                <span id="summaryNote" class="small muted"
+                  >Run Analyze Spec and execute a step to populate summary.</span
+                >
+              </div>
+              <div id="summaryIssuesBox" class="small muted" style="margin-top: 8px">No highlighted step issues.</div>
+            </div>
+
+            <div class="card session-card" data-section="Session">
+      <h3>Session</h3>
+      <div class="session-actions">
+        <button id="analyzeSpecBtn" type="button">Analyze Spec</button>
+        <button
+          id="startJobBtn"
+          type="button"
+          title="Runs the pipeline action EXECUTE (execute test cases + configured auto recipe steps)."
+        >
+          Execute Tests
+        </button>
+        <button id="autoRunBtn" type="button">Auto Run</button>
+        <button id="cancelJobBtn" type="button">Abort Job</button>
+        <button
+          id="clearProgressBtn"
+          type="button"
+          title="Clears outputs/status/replay artifacts for current session. Uploaded spec/jar files are kept."
+        >
+          Clear Progress
+        </button>
+        <button id="checkMetamorphismsBtn" type="button">
+          Check Metamorphisms
+        </button>
+        <button id="refreshStateBtn" type="button">Refresh State</button>
+      </div>
+      <div class="session-load" style="margin-top: 10px;">
+        <input
+          id="loadSessionInput"
+          type="text"
+          placeholder="Enter previous session UUID"
+        />
+        <button id="loadSessionBtn" type="button">Load Previous Session</button>
+      </div>
+      <div class="kv-row" style="margin-top: 10px;">
+        <div class="key">Session:</div>
+        <div class="value"><span id="sessionId" class="mono">{{ session_id|default:"(none)" }}</span></div>
+      </div>
+      <div class="kv-row" style="display: none;">
+        <div class="key">Job ID:</div>
+        <div class="value"><span id="jobId" class="mono">(none)</span></div>
+      </div>
+      <div class="kv-row">
+        <div class="key">States:</div>
+        <div class="value session-state-line">
+          <span class="session-state-item"><strong>Permission:</strong> <span id="projectPermissionText" class="mono">owner</span></span>
+          <span class="session-state-item"><strong>Ticket:</strong> <span id="ticketState" class="mono">UNKNOWN</span></span>
+          <span class="session-state-item"><strong>Worker:</strong> <span id="workerState" class="mono">UNKNOWN</span></span>
+          <span class="session-state-item"><strong>Uploads Locked:</strong> <span id="uploadsLocked" class="mono">false</span></span>
+        </div>
+      </div>
+      <div class="small muted">
+        No auto polling is used. Click "Refresh State" manually when needed.
+      </div>
+            </div>
+          </div>
+
+          <div class="workspace-grid two-col">
+            <div class="card" data-section="Upload Files">
+              <h3>Upload Files</h3>
+              <div class="row">
+                <input id="uploadFilesInput" type="file" multiple />
+                <button id="uploadSelectedBtn" type="button">Upload Selected</button>
+                <button id="selectAllUploadsBtn" type="button">Select All</button>
+                <button id="deselectAllUploadsBtn" type="button">Deselect All</button>
+                <button id="removeSelectedUploadsBtn" type="button">Remove Selected</button>
+                <button id="clearUploadedUploadsBtn" type="button">Clear Uploaded</button>
+              </div>
+              <div class="small muted" style="margin-bottom: 8px;">
+                Add any mix of `.class`, `.jar`, `.csv`, or other data files. Review and deselect before uploading.
+              </div>
+              <div class="small muted" style="margin-bottom: 8px;">
+                Supported Java bytecode for specs: <strong>Java 17, Java 21, Java 24</strong>.
+                If a spec is compiled with an unsupported version, upload/start will show a clear error.
+              </div>
+              <div class="scroll-box table-box">
+                <table class="small">
+                  <thead>
+                    <tr>
+                      <th>Pick</th>
+                      <th>File</th>
+                      <th>Upload As</th>
+                      <th>Status</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody id="uploadQueueBody">
+                    <tr>
+                      <td colspan="5" class="muted">No files queued.</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div id="uploadSummary" class="small muted"></div>
+            </div>
+
+            <div class="card" data-section="Files In Session">
+              <h3>Files In Session</h3>
+              <div class="scroll-box table-box">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Path</th>
+                      <th>Size</th>
+                      <th>Updated</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="fileTableBody">
+                    <tr>
+                      <td colspan="4" class="muted">No files.</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <div class="workspace-grid one-col">
+            <div class="card" id="analysisCard" data-section="Pipeline Controls" style="display: none">
+      <h3>Pipeline Controls</h3>
+      <div class="small muted" style="margin-bottom: 8px">
+        <span class="pill">1 Analyze</span>
+        <span class="pill">2 Seed</span>
+        <span class="pill">3 Mutate</span>
+        <span class="pill">4 Filter</span>
+        <span class="pill">5 Execute</span>
+        <span class="pill">6 Validate</span>
+        <span class="pill">7 Measure</span>
+      </div>
+
+      <div class="control-group">
+        <div class="control-title">Manual Steps</div>
+        <div class="row">
+          <strong
+            title="Seed generators discovered from @MakeSeed methods in your TestSpec."
+            >Seed Makers:</strong
+          >
+          <div id="seedMakersContainer" class="small"></div>
+          <button
+            id="makeSeedsBtn"
+            type="button"
+            class="actions"
+            title="Runs MAKE_SEEDS with selected seed makers."
+          >
+            Generate Seeds
+          </button>
+        </div>
+
+        <div class="row">
+          <strong
+            title="Mutation operators discovered from @Datamorphism methods."
+            >Datamorphisms:</strong
+          >
+          <div id="datamorphismsContainer" class="small"></div>
+          <label
+            class="small"
+            style="margin-left: 10px"
+            title="How mutants are generated from selected datamorphisms."
+            >Strategy:</label
+          >
+          <select id="mutationStrategy" class="small">
+            <option value="1stOrderComplete">1st Order Complete</option>
+            <option value="combinationComplete">Combination Complete</option>
+            <option value="permutationComplete">Permutation Complete</option>
+            <option value="directedWalk">Directed Walk</option>
+            <option value="randomWalk">Random Walk</option>
+            <option value="randomTarget">Random Target</option>
+            <option value="gaOptimizeFilter">GA Optimize Filter</option>
+            <option value="gaOptimizeWeakestRemoval">
+              GA Optimize Weakest Removal
+            </option>
+            <option value="gaOptimizeRandomRemoval">
+              GA Optimize Random Removal
+            </option>
+            <option value="gaOptimizeStrongestMutation">
+              GA Optimize Strongest Mutation
+            </option>
+          </select>
+          <label
+            class="small"
+            style="margin-left: 10px"
+            title="How many rounds to apply the selected mutation strategy."
+            >Iterations:</label
+          >
+          <input
+            id="mutationIterations"
+            type="number"
+            class="small"
+            value="1"
+            min="1"
+            max="1000"
+            style="width: 60px"
+          />
+          <label
+            class="small"
+            style="margin-left: 10px"
+            title="Used by walk/GA strategies as step budget."
+            >Steps:</label
+          >
+          <input
+            id="mutationSteps"
+            type="number"
+            class="small"
+            value="1"
+            min="1"
+            max="1000"
+            style="width: 60px"
+          />
+          <button
+            id="mutateBtn"
+            type="button"
+            class="actions"
+            style="margin-left: 10px"
+            title="Runs MUTATE with selected datamorphisms and strategy settings."
+          >
+            Mutate Tests
+          </button>
+        </div>
+        <details class="small">
+          <summary>Advanced Mutation Parameters</summary>
+          <div class="row">
+            <label class="small">Mutant ratio:</label>
+            <input
+              id="mutationMutantRatio"
+              type="number"
+              class="small"
+              value="1"
+              min="1"
+              max="1000"
+              style="width: 60px"
+            />
+            <label class="small">Remove ratio:</label>
+            <input
+              id="mutationRemoveRatio"
+              type="number"
+              class="small"
+              value="1"
+              min="1"
+              max="1000"
+              style="width: 60px"
+            />
+            <label class="small">Fitness change:</label>
+            <input
+              id="mutationFitnessChangeRate"
+              type="number"
+              class="small"
+              value="0.05"
+              min="0"
+              step="0.01"
+              style="width: 80px"
+            />
+            <label class="small">Walk methods:</label>
+            <input
+              id="mutationWalkMethods"
+              type="text"
+              class="small"
+              placeholder="mid, pair, swap"
+              style="width: 220px"
+            />
+            <label class="small">Num start points:</label>
+            <input
+              id="mutationNumStartPoints"
+              type="number"
+              class="small"
+              value="1"
+              min="1"
+              max="1000"
+              style="width: 60px"
+            />
+            <label class="small">Num pairs:</label>
+            <input
+              id="mutationNumPairs"
+              type="number"
+              class="small"
+              value="1"
+              min="1"
+              max="1000"
+              style="width: 60px"
+            />
+            <label class="small">Mid method:</label>
+            <input
+              id="mutationMidMethod"
+              type="text"
+              class="small"
+              value="mid"
+              style="width: 80px"
+            />
+            <span class="line-break" aria-hidden="true"></span>
+            <label class="small">Set Metric:</label>
+            <input
+              id="mutationTestSetMetricsName"
+              type="text"
+              class="small"
+              value="default"
+              style="width: 110px"
+            />
+            <label class="small">Case Metric:</label>
+            <input
+              id="mutationTestCaseMetricsName"
+              type="text"
+              class="small"
+              value="default"
+              style="width: 110px"
+            />
+          </div>
+        </details>
+
+        <div class="row">
+          <strong
+            title="Validation rules discovered from @Metamorphism methods."
+            >Metamorphisms:</strong
+          >
+          <div id="metamorphismsContainer" class="small"></div>
+        </div>
+
+        <div class="row">
+          <strong title="Applies @TestSetFilter methods to prune test pool."
+            >Filter Tests:</strong
+          >
+          <div id="filterDetectedContainer" class="small"></div>
+        </div>
+        <div class="row">
+          <label
+            class="small"
+            style="margin-left: 10px"
+            title="Optional: add manual filter names (comma-separated)."
+            >Extra testSetFilters:</label
+          >
+          <input
+            id="filterInput"
+            type="text"
+            class="small"
+            placeholder="filterPositive, filterBounds"
+            style="width: 360px"
+          />
+          <button
+            id="filterBtn"
+            type="button"
+            class="actions"
+            style="margin-left: 10px"
+            title="Runs FILTER with comma-separated test-set filter names."
+          >
+            Apply Filters
+          </button>
+        </div>
+
+        <div class="row">
+          <strong>Measure:</strong>
+          <label class="small" style="margin-left: 10px"
+            >Detected metrics:</label
+          >
+          <select id="measureDetectedSelect" class="small" style="width: 180px">
+            <option value="">(none)</option>
+          </select>
+          <label class="small" style="margin-left: 10px"
+            >testSetMetricsName:</label
+          >
+          <input
+            id="measureMetricInput"
+            type="text"
+            class="small"
+            value="default"
+            style="width: 160px"
+          />
+          <button
+            id="measureBtn"
+            type="button"
+            class="actions"
+            style="margin-left: 10px"
+            title="Runs MEASURE for selected test-set metric."
+          >
+            Measure
+          </button>
+          <strong style="margin-left: 20px">State:</strong>
+          <button
+            id="saveStateBtn"
+            type="button"
+            class="actions"
+            title="Persist snapshot checkpoint to outputs."
+          >
+            Save State
+          </button>
+          <button
+            id="loadStateBtn"
+            type="button"
+            class="actions"
+            title="Restore test pool from latest persisted snapshot."
+          >
+            Load State
+          </button>
+        </div>
+      </div>
+
+      <div class="control-group">
+        <div class="control-title">Auto Recipe</div>
+        <div class="row">
+          <strong title="Recipe executed when action is EXECUTE in auto mode."
+            >Recipe:</strong
+          >
+          <select id="autoRecipe" class="small">
+            <option value="FULL_PIPELINE">FULL_PIPELINE</option>
+            <option value="SEED_ONLY">SEED_ONLY</option>
+            <option value="MUTATE_ONLY">MUTATE_ONLY</option>
+            <option value="MUTATE_AND_VERIFY">MUTATE_AND_VERIFY</option>
+            <option value="EXPLORATION_RANDOM_WALK">
+              EXPLORATION_RANDOM_WALK
+            </option>
+            <option value="OPT_GA_FILTER">OPT_GA_FILTER</option>
+          </select>
+          <label class="small" style="margin-left: 10px">Adaptive:</label>
+          <input id="autoAdaptive" type="checkbox" />
+          <label class="small" style="margin-left: 10px">Threshold:</label>
+          <input
+            id="autoAdaptiveThreshold"
+            type="number"
+            class="small"
+            value="0"
+            min="0"
+            step="0.01"
+            style="width: 80px"
+          />
+          <label class="small" style="margin-left: 10px">Max cycles:</label>
+          <input
+            id="autoAdaptiveMaxCycles"
+            type="number"
+            class="small"
+            value="0"
+            min="0"
+            max="1000"
+            style="width: 60px"
+          />
+          <label
+            class="small"
+            style="margin-left: 10px"
+            title="WHOLE: run all recipe steps in one worker execution. STEP: one step per message."
+            >Queue mode:</label
+          >
+          <select id="queueMode" class="small">
+            <option value="WHOLE">WHOLE</option>
+            <option value="STEP">STEP</option>
+          </select>
+        </div>
+        <details class="small">
+          <summary>Advanced Queue / Retry Settings</summary>
+          <div class="row">
+            <label class="small">Start phase:</label>
+            <input
+              id="recipeStartPhase"
+              type="text"
+              class="small"
+              placeholder="MUTATE"
+              style="width: 140px"
+            />
+            <label class="small" style="margin-left: 10px">Stop after:</label>
+            <input
+              id="recipeStopAfterPhase"
+              type="text"
+              class="small"
+              placeholder="EXECUTE"
+              style="width: 140px"
+            />
+            <label class="small" style="margin-left: 10px">Step action:</label>
+            <input
+              id="stepAction"
+              type="text"
+              class="small"
+              placeholder="FILTER"
+              style="width: 120px"
+            />
+            <label class="small" style="margin-left: 10px">Timeout ms:</label>
+            <input
+              id="stepTimeoutMs"
+              type="number"
+              class="small"
+              value="300000"
+              min="1"
+              step="1000"
+              style="width: 100px"
+            />
+            <label class="small">Idempotency key:</label>
+            <input
+              id="idempotencyKey"
+              type="text"
+              class="small"
+              placeholder="job-123-run-1"
+              style="width: 220px"
+            />
+            <span class="line-break" aria-hidden="true"></span>
+            <label class="small"></label>Required shard:</label
+            >
+            <input
+              id="requiredShard"
+              type="text"
+              class="small"
+              placeholder="default"
+              style="width: 120px"
+            />
+            <label class="small" style="margin-left: 10px">Job type:</label>
+            <input
+              id="jobType"
+              type="text"
+              class="small"
+              placeholder="heavy|light"
+              style="width: 120px"
+            />
+          </div>
+        </details>
+      </div>
+
+      <div class="control-group">
+        <div class="control-title">Status Snapshot</div>
+        <div class="row">
+          <strong>Next possible actions:</strong>
+          <span id="nextActionsText" class="small muted">-</span>
+        </div>
+        <div class="row">
+          <strong>Last step:</strong>
+          <span id="lastStepSummaryText" class="small muted">-</span>
+        </div>
+        <div class="row">
+          <strong>Last step delta:</strong>
+          <span id="lastStepDeltaText" class="small muted">-</span>
+        </div>
+        <div class="row">
+          <strong>Last produced IDs:</strong>
+          <span id="lastProducedIdsText" class="small muted">-</span>
+        </div>
+        <div class="row">
+          <strong>Last failures/crashes:</strong>
+          <span id="lastFailuresText" class="small muted">-</span>
+        </div>
+      </div>
+
+      <div class="small muted inline-help">
+        <em
+          >Tip: "Execute Tests" runs the auto recipe. For full validation,
+          ensure metamorphisms are selected.</em
+        >
+      </div>
+            </div>
+          </div>
+
+          <div class="workspace-grid one-col">
+            <div class="card" id="testCasesCard" data-section="Generated Test Cases" style="display: none">
+              <h3>Generated Test Cases (temp.mts)</h3>
+              <div class="small muted" id="testCasesSummary">-</div>
+              <div class="scroll-box table-box">
+                <table id="testCasesTable" class="small">
+                  <thead>
+                    <tr>
+                      <th>ID</th>
+                      <th>Input</th>
+                      <th>Output</th>
+                      <th>Origins</th>
+                      <th>Feature</th>
+                      <th>Type</th>
+                      <th>Correctness</th>
+                    </tr>
+                  </thead>
+                  <tbody id="testCasesBody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card" data-section="Messages">
+              <h3>Messages / Logs</h3>
+              <div id="statusMessage" class="ok"></div>
+              <div id="errorMessage" class="error"></div>
+              <div id="uploadErrors" class="error small"></div>
+            </div>
+
+            <div class="card results-card" data-section="Results">
+              <h3>Results</h3>
+              <div class="small muted">
+                Latest technical output, timeline replay, and status payloads are
+                available in <strong>Jobs / Monitoring</strong>.
+              </div>
+              <div class="row" style="margin-top: 10px">
+                <button type="button" data-view-jump="monitoring">
+                  Open Jobs / Monitoring
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="view-monitoring" class="console-view">
+          <div class="page-header">
+            <h2 class="page-title">Jobs / Monitoring</h2>
+            <p class="page-subtitle">
+              Technical tracking panels for active and previous workflow runs.
+            </p>
+          </div>
+          <div class="monitor-stack">
+            <div class="card foldable-card monitoring-card" data-section="Replay Timeline">
+              <div class="row">
+                <h3 style="margin: 0">Replay Timeline</h3>
+                <button id="loadReplayBtn" type="button">Load Replay</button>
+              </div>
+              <div class="scroll-box">
+                <div id="replayTimelineList" class="replay-list small muted"></div>
+              </div>
+              <details class="small" style="margin-top: 8px;">
+                <summary>Raw Replay JSON</summary>
+                <div class="scroll-box" style="margin-top: 8px;">
+                <pre id="replayJson" class="small muted">[]</pre>
+                </div>
+              </details>
+            </div>
+
+            <div class="card foldable-card monitoring-card" data-section="Job Status JSON">
+              <div class="row">
+                <h3 style="margin: 0">Job Status JSON</h3>
+                <button id="copyJobStatusBtn" type="button">Copy JSON</button>
+              </div>
+              <div class="scroll-box">
+                <pre id="jobStatusJson" class="small muted">{}</pre>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="view-manual" class="console-view">
+          <div class="page-header">
+            <h2 class="page-title">Manual Guide</h2>
+            <p class="page-subtitle">
+              Documentation and run validation guidance for manual workflow testing.
+            </p>
+          </div>
+
+          <div class="card" data-section="Manual Test Guide">
+            <h3>Manual Test Guide</h3>
+            <div class="guide-grid">
+              <div class="guide-block">
+                <h4>Quick Start</h4>
+                <ol class="small">
+                  <li>Create session and keep the UUID key file.</li>
+                  <li>
+                    Upload at least one `.class` spec and required `.jar` files.
+                  </li>
+                  <li>Click Analyze Spec, then Refresh State.</li>
+                  <li>
+                    Run step-by-step (`Generate Seeds`, `Mutate`, `Filter`, `Measure`,
+                    `Check Metamorphisms`) or use `Execute Tests` / `Auto Run`.
+                  </li>
+                  <li>Use Load Replay to inspect timeline without stream polling.</li>
+                </ol>
+              </div>
+              <div class="guide-block">
+                <h4>Tips & Tricks</h4>
+                <ul class="small">
+                  <li>Use `Queue mode=STEP` to reduce long single-job lockups.</li>
+                  <li>
+                    Set a unique `Idempotency key` when retrying the same job intent.
+                  </li>
+                  <li>
+                    Set `Required shard` and `Job type` for heavy pools to route
+                    workers.
+                  </li>
+                  <li>Use `Timeout ms` to cap slow steps and fail fast.</li>
+                  <li>
+                    Refresh manually after each action to avoid hidden stale state.
+                  </li>
+                </ul>
+              </div>
+              <div class="guide-block">
+                <h4>Common Failure Checks</h4>
+                <ul class="small">
+                  <li>
+                    If run is blocked, confirm `Worker State` is not
+                    `QUEUED`/`RUNNING`.
+                  </li>
+                  <li>
+                    If uploads fail, verify uploads are unlocked and session is
+                    loaded.
+                  </li>
+                  <li>
+                    If complete actions are hidden, spec likely has no metamorphism
+                    config.
+                  </li>
+                  <li>
+                    If a failed job appears stuck, use `Abort Job`, then `Refresh
+                    State` and rerun with a new idempotency key.
+                  </li>
+                </ul>
+              </div>
+            </div>
+            <!-- <div class="tip small" style="margin-top: 10px">
+              Manual testing is safe now: replay is loaded on demand (`Load Replay`)
+              and not streamed continuously, which keeps cloud costs and UI churn
+              lower.
+            </div> -->
+            <details class="small">
+              <summary>Recommended Manual Validation Checklist</summary>
+              <ol>
+                <li>
+                  Run one session in manual steps and verify delta, IDs, and failures
+                  after each step.
+                </li>
+                <li>
+                  Run one `FULL_PIPELINE` auto recipe and compare final outputs with
+                  manual run.
+                </li>
+                <li>
+                  Force a bad step payload to verify `FAILED` state and non-infinite
+                  rerun behavior.
+                </li>
+                <li>
+                  Load the same session later and confirm state + replay consistency.
+                </li>
+              </ol>
+            </details>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script>
+      function initFoldableCards() {
+        const cards = document.querySelectorAll(".foldable-card");
+        cards.forEach((card, index) => {
+          if (card.dataset.foldInit === "1") {
+            return;
+          }
+
+          let title = (card.getAttribute("data-section") || "Section").trim();
+          const firstEl = card.firstElementChild;
+          if (firstEl && firstEl.tagName === "H3") {
+            const extracted = (firstEl.textContent || "").trim();
+            if (extracted) {
+              title = extracted;
+            }
+            firstEl.remove();
+          } else if (firstEl && firstEl.classList && firstEl.classList.contains("row")) {
+            const rowTitle = firstEl.querySelector("h3");
+            if (rowTitle) {
+              const extracted = (rowTitle.textContent || "").trim();
+              if (extracted) {
+                title = extracted;
+              }
+              rowTitle.remove();
+            }
+          }
+
+          const header = document.createElement("div");
+          header.className = "fold-header";
+
+          const heading = document.createElement("h3");
+          heading.className = "fold-title";
+          heading.textContent = title;
+
+          const toggle = document.createElement("button");
+          toggle.type = "button";
+          toggle.className = "fold-toggle";
+          toggle.setAttribute("aria-expanded", "true");
+
+          const body = document.createElement("div");
+          body.className = "fold-body";
+          const existingNodes = Array.from(card.childNodes);
+          existingNodes.forEach((node) => body.appendChild(node));
+
+          header.appendChild(heading);
+          header.appendChild(toggle);
+
+          card.textContent = "";
+          card.appendChild(header);
+          card.appendChild(body);
+
+          const storageKey = `morphy_fold_${title.replace(/[^a-z0-9]+/gi, "_").toLowerCase()}_${index}`;
+          const applyCollapsed = (collapsed, persist) => {
+            card.classList.toggle("collapsed", collapsed);
+            toggle.textContent = collapsed ? "Expand" : "Collapse";
+            toggle.setAttribute("aria-expanded", collapsed ? "false" : "true");
+            if (persist) {
+              window.localStorage.setItem(storageKey, collapsed ? "1" : "0");
+            }
+          };
+
+          const savedState = window.localStorage.getItem(storageKey);
+          applyCollapsed(savedState === "1", false);
+
+          toggle.addEventListener("click", () => {
+            const nowCollapsed = !card.classList.contains("collapsed");
+            applyCollapsed(nowCollapsed, true);
+          });
+
+          card.dataset.foldInit = "1";
+        });
+      }
+
+      function initConsoleViews() {
+        const navLinks = Array.from(
+          document.querySelectorAll(".nav-link[data-view]"),
+        );
+        const views = Array.from(document.querySelectorAll(".console-view"));
+        const toViewId = (name) => `view-${name}`;
+        const activate = (viewName, persist = true) => {
+          const targetId = toViewId(viewName);
+          const exists = views.some((view) => view.id === targetId);
+          const normalized = exists ? viewName : "workspace";
+          const resolvedId = toViewId(normalized);
+
+          navLinks.forEach((link) => {
+            link.classList.toggle("active", link.dataset.view === normalized);
+          });
+          views.forEach((view) => {
+            view.classList.toggle("active", view.id === resolvedId);
+          });
+          if (persist) {
+            window.localStorage.setItem("morphy_active_view", normalized);
+          }
+        };
+
+        navLinks.forEach((link) => {
+          link.addEventListener("click", () => {
+            activate(link.dataset.view || "workspace", true);
+          });
+        });
+        document
+          .querySelectorAll("[data-view-jump]")
+          .forEach((trigger) => {
+            trigger.addEventListener("click", () => {
+              activate(trigger.getAttribute("data-view-jump") || "workspace");
+            });
+          });
+
+        const saved =
+          window.localStorage.getItem("morphy_active_view") || "workspace";
+        activate(saved, false);
+      }
+
+      initFoldableCards();
+      initConsoleViews();
+
+      // region State
+      const state = {
+        isAuthenticated: false,
+        userEmail: "{{ user_email|default:'' }}",
+        userName: "{{ user_name|default:'' }}",
+        userProjects: [],
+        uploadQueue: [],
+        sessionId: "{{ session_id|default:'' }}",
+        projectPermission: "owner",
+        jobId: "",
+        uploadsLocked: false,
+        files: [],
+        ticketState: "UNKNOWN",
+        workerState: "UNKNOWN",
+        jobStatus: null,
+        analysis: null,
+        testCases: null,
+        testCasesMessage: "",
+        replay: null,
+      };
+      const MAX_PROXY_DOWNLOAD_BYTES = 30 * 1024 * 1024;
+      // endregion
+
+      // region DOM
+      const el = {
+        topLogoutBtn: document.getElementById("topLogoutBtn"),
+        sidebarLogoutBtn: document.getElementById("sidebarLogoutBtn"),
+        userAccountCard: document.getElementById("userAccountCard"),
+        authEmailInput: document.getElementById("authEmailInput"),
+        authNameInput: document.getElementById("authNameInput"),
+        authPasswordInput: document.getElementById("authPasswordInput"),
+        authRegisterBtn: document.getElementById("authRegisterBtn"),
+        authLoginBtn: document.getElementById("authLoginBtn"),
+        authLogoutBtn: document.getElementById("authLogoutBtn"),
+        authStateText: document.getElementById("authStateText"),
+        authProjectsText: document.getElementById("authProjectsText"),
+        userProjectsBody: document.getElementById("userProjectsBody"),
+        projectNameInput: document.getElementById("projectNameInput"),
+        createSessionBtn: document.getElementById("createSessionBtn"),
+        analyzeSpecBtn: document.getElementById("analyzeSpecBtn"),
+        makeSeedsBtn: document.getElementById("makeSeedsBtn"),
+        mutateBtn: document.getElementById("mutateBtn"),
+        startJobBtn: document.getElementById("startJobBtn"),
+        autoRunBtn: document.getElementById("autoRunBtn"),
+        cancelJobBtn: document.getElementById("cancelJobBtn"),
+        clearProgressBtn: document.getElementById("clearProgressBtn"),
+        checkMetamorphismsBtn: document.getElementById("checkMetamorphismsBtn"),
+        loadReplayBtn: document.getElementById("loadReplayBtn"),
+        refreshStateBtn: document.getElementById("refreshStateBtn"),
+        loadSessionInput: document.getElementById("loadSessionInput"),
+        loadSessionBtn: document.getElementById("loadSessionBtn"),
+        uploadFilesInput: document.getElementById("uploadFilesInput"),
+        uploadSelectedBtn: document.getElementById("uploadSelectedBtn"),
+        selectAllUploadsBtn: document.getElementById("selectAllUploadsBtn"),
+        deselectAllUploadsBtn: document.getElementById("deselectAllUploadsBtn"),
+        removeSelectedUploadsBtn: document.getElementById("removeSelectedUploadsBtn"),
+        clearUploadedUploadsBtn: document.getElementById("clearUploadedUploadsBtn"),
+        uploadQueueBody: document.getElementById("uploadQueueBody"),
+        sessionId: document.getElementById("sessionId"),
+        projectPermissionText: document.getElementById("projectPermissionText"),
+        jobId: document.getElementById("jobId"),
+        ticketState: document.getElementById("ticketState"),
+        workerState: document.getElementById("workerState"),
+        uploadsLocked: document.getElementById("uploadsLocked"),
+        statusMessage: document.getElementById("statusMessage"),
+        errorMessage: document.getElementById("errorMessage"),
+        uploadSummary: document.getElementById("uploadSummary"),
+        uploadErrors: document.getElementById("uploadErrors"),
+        fileTableBody: document.getElementById("fileTableBody"),
+        summaryVerdict: document.getElementById("summaryVerdict"),
+        summaryIterations: document.getElementById("summaryIterations"),
+        summaryCounts: document.getElementById("summaryCounts"),
+        summaryMetamorphism: document.getElementById("summaryMetamorphism"),
+        summaryTestPoolCounts: document.getElementById("summaryTestPoolCounts"),
+        summaryNote: document.getElementById("summaryNote"),
+        summaryIssuesBox: document.getElementById("summaryIssuesBox"),
+        jobStatusJson: document.getElementById("jobStatusJson"),
+        copyJobStatusBtn: document.getElementById("copyJobStatusBtn"),
+        analysisCard: document.getElementById("analysisCard"),
+        seedMakersContainer: document.getElementById("seedMakersContainer"),
+        datamorphismsContainer: document.getElementById(
+          "datamorphismsContainer",
+        ),
+        metamorphismsContainer: document.getElementById(
+          "metamorphismsContainer",
+        ),
+        filterDetectedContainer: document.getElementById(
+          "filterDetectedContainer",
+        ),
+        testCasesCard: document.getElementById("testCasesCard"),
+        testCasesSummary: document.getElementById("testCasesSummary"),
+        testCasesBody: document.getElementById("testCasesBody"),
+        mutationStrategy: document.getElementById("mutationStrategy"),
+        mutationIterations: document.getElementById("mutationIterations"),
+        mutationSteps: document.getElementById("mutationSteps"),
+        mutationMutantRatio: document.getElementById("mutationMutantRatio"),
+        mutationRemoveRatio: document.getElementById("mutationRemoveRatio"),
+        mutationFitnessChangeRate: document.getElementById(
+          "mutationFitnessChangeRate",
+        ),
+        mutationWalkMethods: document.getElementById("mutationWalkMethods"),
+        mutationNumStartPoints: document.getElementById(
+          "mutationNumStartPoints",
+        ),
+        mutationNumPairs: document.getElementById("mutationNumPairs"),
+        mutationMidMethod: document.getElementById("mutationMidMethod"),
+        mutationTestSetMetricsName: document.getElementById(
+          "mutationTestSetMetricsName",
+        ),
+        mutationTestCaseMetricsName: document.getElementById(
+          "mutationTestCaseMetricsName",
+        ),
+        filterInput: document.getElementById("filterInput"),
+        measureMetricInput: document.getElementById("measureMetricInput"),
+        measureDetectedSelect: document.getElementById("measureDetectedSelect"),
+        filterBtn: document.getElementById("filterBtn"),
+        measureBtn: document.getElementById("measureBtn"),
+        saveStateBtn: document.getElementById("saveStateBtn"),
+        loadStateBtn: document.getElementById("loadStateBtn"),
+        nextActionsText: document.getElementById("nextActionsText"),
+        autoRecipe: document.getElementById("autoRecipe"),
+        autoAdaptive: document.getElementById("autoAdaptive"),
+        autoAdaptiveThreshold: document.getElementById("autoAdaptiveThreshold"),
+        autoAdaptiveMaxCycles: document.getElementById("autoAdaptiveMaxCycles"),
+        queueMode: document.getElementById("queueMode"),
+        recipeStartPhase: document.getElementById("recipeStartPhase"),
+        recipeStopAfterPhase: document.getElementById("recipeStopAfterPhase"),
+        stepAction: document.getElementById("stepAction"),
+        stepTimeoutMs: document.getElementById("stepTimeoutMs"),
+        idempotencyKey: document.getElementById("idempotencyKey"),
+        requiredShard: document.getElementById("requiredShard"),
+        jobType: document.getElementById("jobType"),
+        lastStepSummaryText: document.getElementById("lastStepSummaryText"),
+        lastStepDeltaText: document.getElementById("lastStepDeltaText"),
+        lastProducedIdsText: document.getElementById("lastProducedIdsText"),
+        lastFailuresText: document.getElementById("lastFailuresText"),
+        replayTimelineList: document.getElementById("replayTimelineList"),
+        replayJson: document.getElementById("replayJson"),
+        toastContainer: document.getElementById("toastContainer"),
+      };
+      // endregion
+
+      // region Helpers
+      function getCookie(name) {
+        const cookies = document.cookie ? document.cookie.split("; ") : [];
+        for (const cookie of cookies) {
+          const idx = cookie.indexOf("=");
+          const key = idx >= 0 ? cookie.slice(0, idx) : cookie;
+          if (key === name) {
+            const value = idx >= 0 ? cookie.slice(idx + 1) : "";
+            return decodeURIComponent(value);
+          }
+        }
+        return "";
+      }
+
+      function csrfHeaders() {
+        const token =
+          getCookie("csrftoken") ||
+          document.querySelector('meta[name="csrf-token"]')?.content ||
+          "";
+        return { "X-CSRFToken": token };
+      }
+
+      async function apiFetch(url, options = {}) {
+        const opts = { ...options };
+        opts.headers = { ...(opts.headers || {}), ...csrfHeaders() };
+        const resp = await fetch(url, opts);
+        let data = null;
+        const contentType = resp.headers.get("content-type") || "";
+        if (
+          contentType.includes("application/json") &&
+          options.parseJson !== false
+        ) {
+          data = await resp.json();
+        } else {
+          data = await resp.text();
+        }
+        if (!resp.ok) {
+          let msg = `HTTP ${resp.status}`;
+          if (typeof data === "object" && data.error) msg = data.error;
+          else if (typeof data === "string") msg = data;
+          throw new Error(msg);
+        }
+        return data;
+      }
+
+      function bytesToText(bytes) {
+        if (bytes == null) return "-";
+        if (bytes < 1024) return `${bytes} B`;
+        if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+        return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+      }
+
+      function parsePositiveInt(value, fallback) {
+        const parsed = parseInt(value, 10);
+        if (Number.isFinite(parsed) && parsed >= 1) {
+          return parsed;
+        }
+        return fallback;
+      }
+
+      function parseNonNegativeFloat(value, fallback) {
+        const parsed = parseFloat(value);
+        if (Number.isFinite(parsed) && parsed >= 0) {
+          return parsed;
+        }
+        return fallback;
+      }
+
+      function parseCsvInput(value) {
+        return (value || "")
+          .split(",")
+          .map((item) => item.trim())
+          .filter(Boolean);
+      }
+
+      function getSuccessfulPhaseSet() {
+        const iterations = Array.isArray(state.jobStatus?.iterations)
+          ? state.jobStatus.iterations
+          : [];
+        const phases = new Set();
+        for (const it of iterations) {
+          const status = (it?.status || "").toUpperCase();
+          const phase = (it?.details?.phase || "").toUpperCase();
+          if (status === "SUCCESS" && phase) {
+            phases.add(phase);
+          }
+        }
+        return phases;
+      }
+
+      function buildMetamorphismGuidance(selectedMetamorphisms) {
+        const phases = getSuccessfulPhaseSet();
+        const hints = [];
+        if (!phases.has("EXECUTE")) {
+          throw new Error(
+            "Run EXECUTE first. Metamorphism checks need executed outputs.",
+          );
+        }
+        if (!phases.has("MAKE_SEEDS")) {
+          hints.push("Seed generation has not run yet (MAKE_SEEDS).");
+        }
+        if (!phases.has("MUTATE")) {
+          hints.push(
+            "Mutation has not run yet (MUTATE). Metamorphism applicability may be low.",
+          );
+        }
+        if (
+          Array.isArray(selectedMetamorphisms) &&
+          selectedMetamorphisms.length > 0 &&
+          !phases.has("MUTATE")
+        ) {
+          hints.push(
+            "Selected metamorphisms may require mutant/origin pairs that are not present yet.",
+          );
+        }
+        return hints;
+      }
+
+      function isViewerMode() {
+        return (state.projectPermission || "").toLowerCase() === "viewer";
+      }
+
+      function buildShareUrl(token) {
+        if (!token) return "";
+        const url = new URL(window.location.href);
+        url.searchParams.set("shareToken", token);
+        return url.toString();
+      }
+
+      function createUploadQueueId(file) {
+        return `${file.name}::${file.size}::${file.lastModified}`;
+      }
+
+      function uploadKindConfig(kind) {
+        const normalized = (kind || "").toUpperCase();
+        if (normalized === "SPEC_CLASS") {
+          return { kind: "SPEC_CLASS", folder: "uploads/spec", label: "Spec Class (.class)" };
+        }
+        if (normalized === "SPEC_JAR") {
+          return { kind: "SPEC_JAR", folder: "uploads/lib", label: "JAR File (.jar)" };
+        }
+        if (normalized === "DATA_CSV") {
+          return { kind: "DATA_CSV", folder: "uploads/data", label: "Data CSV (.csv)" };
+        }
+        return { kind: "DATA_FILE", folder: "uploads/data", label: "Data File" };
+      }
+
+      function inferUploadMeta(fileName) {
+        const lower = (fileName || "").toLowerCase();
+        if (lower.endsWith(".class")) {
+          return uploadKindConfig("SPEC_CLASS");
+        }
+        if (lower.endsWith(".jar")) {
+          return uploadKindConfig("SPEC_JAR");
+        }
+        if (lower.endsWith(".csv")) {
+          return uploadKindConfig("DATA_CSV");
+        }
+        return uploadKindConfig("DATA_FILE");
+      }
+
+      function addFilesToUploadQueue(fileList) {
+        const files = Array.from(fileList || []);
+        if (!files.length) return;
+        const existing = new Set(state.uploadQueue.map((item) => item.id));
+        files.forEach((file) => {
+          const id = createUploadQueueId(file);
+          if (existing.has(id)) {
+            return;
+          }
+          const meta = inferUploadMeta(file.name);
+          state.uploadQueue.push({
+            id,
+            file,
+            selected: true,
+            uploaded: false,
+            error: "",
+            kind: meta.kind,
+            folder: meta.folder,
+          });
+          existing.add(id);
+        });
+        renderUploadQueue();
+      }
+
+      function renderUploadQueue() {
+        const rows = state.uploadQueue || [];
+        if (!el.uploadQueueBody) return;
+        if (!rows.length) {
+          el.uploadQueueBody.innerHTML = `<tr><td colspan="5" class="muted">No files queued.</td></tr>`;
+          return;
+        }
+        el.uploadQueueBody.innerHTML = rows
+          .map((item) => {
+            const status = item.error
+              ? `<span class="error">${escapeHtml(item.error)}</span>`
+              : item.uploaded
+                ? `<span class="ok">Uploaded</span>`
+                : `<span class="muted">Pending</span>`;
+            return `
+              <tr>
+                <td><input type="checkbox" data-upload-select="${escapeHtml(item.id)}" ${item.selected ? "checked" : ""} /></td>
+                <td class="mono file-path-cell">${escapeHtml(item.file.name)} (${bytesToText(item.file.size)})</td>
+                <td>
+                  <select data-upload-kind="${escapeHtml(item.id)}">
+                    <option value="SPEC_CLASS" ${item.kind === "SPEC_CLASS" ? "selected" : ""}>Spec Class (.class)</option>
+                    <option value="SPEC_JAR" ${item.kind === "SPEC_JAR" ? "selected" : ""}>JAR File (.jar)</option>
+                    <option value="DATA_FILE" ${item.kind === "DATA_FILE" ? "selected" : ""}>Data File</option>
+                    <option value="DATA_CSV" ${item.kind === "DATA_CSV" ? "selected" : ""}>Data CSV (.csv)</option>
+                  </select>
+                </td>
+                <td>${status}</td>
+                <td><button type="button" data-upload-remove="${escapeHtml(item.id)}">Remove</button></td>
+              </tr>
+            `;
+          })
+          .join("");
+      }
+
+      function collectMutationPayload() {
+        const strategy = el.mutationStrategy.value;
+        const payload = {
+          strategy,
+          iterations: parsePositiveInt(el.mutationIterations.value, 1),
+          steps: parsePositiveInt(el.mutationSteps.value, 1),
+          mutantRatio: parsePositiveInt(el.mutationMutantRatio.value, 1),
+          removeRatio: parsePositiveInt(el.mutationRemoveRatio.value, 1),
+          fitnessChangeRate: parseNonNegativeFloat(
+            el.mutationFitnessChangeRate.value,
+            0.05,
+          ),
+          numStartPoints: parsePositiveInt(el.mutationNumStartPoints.value, 1),
+          numPairs: parsePositiveInt(el.mutationNumPairs.value, 1),
+          midMethodName: (el.mutationMidMethod.value || "mid").trim() || "mid",
+          testSetMetricsName:
+            (el.mutationTestSetMetricsName.value || "default").trim() ||
+            "default",
+          testCaseMetricsName:
+            (el.mutationTestCaseMetricsName.value || "default").trim() ||
+            "default",
+        };
+
+        const walkMethods = (el.mutationWalkMethods.value || "")
+          .split(",")
+          .map((item) => item.trim())
+          .filter(Boolean);
+        if (walkMethods.length > 0) {
+          payload.walkMethods = walkMethods;
+        }
+        return payload;
+      }
+
+      function collectCheckedValues(name) {
+        return Array.from(
+          document.querySelectorAll(
+            `input[name='${name}'], input[name='${name}[]']`,
+          ),
+        )
+          .filter((cb) => cb.checked)
+          .map((cb) => cb.value);
+      }
+
+      function collectFilterPayload() {
+        const detected = collectCheckedValues("setFilter");
+        const extra = parseCsvInput(el.filterInput.value);
+        const merged = [...new Set([...(detected || []), ...(extra || [])])];
+        return {
+          testSetFilters: merged,
+        };
+      }
+
+      function collectMeasurePayload() {
+        const selected = (el.measureDetectedSelect?.value || "").trim();
+        const typed = (el.measureMetricInput.value || "").trim();
+        const metric = typed || selected || "default";
+        return {
+          testSetMetricsName: metric,
+        };
+      }
+
+      function collectAutoRecipePayload() {
+        const parsedMaxCycles = parseInt(el.autoAdaptiveMaxCycles.value, 10);
+        const parsedTimeout = parseInt(el.stepTimeoutMs.value, 10);
+        const payload = {
+          recipe:
+            (el.autoRecipe.value || "FULL_PIPELINE").trim() || "FULL_PIPELINE",
+          adaptive: Boolean(el.autoAdaptive.checked),
+          adaptiveMetricThreshold: parseNonNegativeFloat(
+            el.autoAdaptiveThreshold.value,
+            0,
+          ),
+          adaptiveMaxCycles:
+            Number.isFinite(parsedMaxCycles) && parsedMaxCycles >= 0
+              ? parsedMaxCycles
+              : 0,
+          adaptiveMetricName:
+            (el.measureMetricInput.value || "default").trim() || "default",
+          queueMode: (el.queueMode.value || "WHOLE").trim() || "WHOLE",
+          recipeStartPhase: (el.recipeStartPhase.value || "").trim(),
+          recipeStopAfterPhase: (el.recipeStopAfterPhase.value || "").trim(),
+          stepAction: (el.stepAction.value || "").trim(),
+          stepTimeoutMs:
+            Number.isFinite(parsedTimeout) && parsedTimeout > 0
+              ? parsedTimeout
+              : 300000,
+          idempotencyKey: (el.idempotencyKey.value || "").trim(),
+          requiredShard: (el.requiredShard.value || "").trim(),
+          jobType: (el.jobType.value || "").trim(),
+        };
+        return payload;
+      }
+
+      function clearMessages() {
+        el.statusMessage.textContent = "";
+        el.errorMessage.textContent = "";
+        el.uploadErrors.innerHTML = "";
+      }
+
+      async function refreshAuthState() {
+        const data = await apiFetch("/auth/me", { method: "GET" });
+        if (data && data.authenticated && data.user) {
+          state.isAuthenticated = true;
+          state.userEmail = data.user.email || "";
+          state.userName = data.user.name || "";
+          state.userProjects = Array.isArray(data.user.projects)
+            ? data.user.projects
+            : [];
+        } else {
+          state.isAuthenticated = false;
+          state.userEmail = "";
+          state.userName = "";
+          state.userProjects = [];
+          state.sessionId = "";
+          state.projectPermission = "owner";
+          state.jobId = "";
+        }
+        renderState();
+      }
+
+      async function loginUser() {
+        clearMessages();
+        const email = (el.authEmailInput.value || "").trim();
+        const password = el.authPasswordInput.value || "";
+        if (!email) {
+          throw new Error("Email is required.");
+        }
+        if (!password) {
+          throw new Error("Password is required.");
+        }
+        const data = await apiFetch("/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password }),
+        });
+        if (data && data.user) {
+          state.isAuthenticated = true;
+          state.userEmail = data.user.email || "";
+          state.userName = data.user.name || "";
+          state.userProjects = Array.isArray(data.user.projects)
+            ? data.user.projects
+            : [];
+        }
+        el.authPasswordInput.value = "";
+        setStatus("Logged in.");
+        renderState();
+      }
+
+      async function registerUser() {
+        clearMessages();
+        const email = (el.authEmailInput.value || "").trim();
+        const name = (el.authNameInput.value || "").trim();
+        const password = el.authPasswordInput.value || "";
+        if (!email) {
+          throw new Error("Email is required.");
+        }
+        if (!password) {
+          throw new Error("Password is required.");
+        }
+        const data = await apiFetch("/auth/register", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, name, password }),
+        });
+        if (data && data.user) {
+          state.isAuthenticated = true;
+          state.userEmail = data.user.email || "";
+          state.userName = data.user.name || "";
+          state.userProjects = Array.isArray(data.user.projects)
+            ? data.user.projects
+            : [];
+        }
+        el.authPasswordInput.value = "";
+        setStatus("Registered and logged in.");
+        renderState();
+      }
+
+      async function logoutUser() {
+        clearMessages();
+        await apiFetch("/auth/logout", { method: "POST" });
+        state.isAuthenticated = false;
+        state.userEmail = "";
+        state.userName = "";
+        state.userProjects = [];
+        state.sessionId = "";
+        state.projectPermission = "owner";
+        state.jobId = "";
+        window.localStorage.removeItem("morphy_session_id");
+        window.localStorage.removeItem("morphy_job_id");
+        el.authPasswordInput.value = "";
+        renderState();
+        renderFiles();
+        setStatus("Logged out.");
+      }
+
+      function saveSessionIdToLocalStorage(sessionId) {
+        if (!sessionId) return;
+        window.localStorage.setItem("morphy_session_id", sessionId);
+      }
+
+      function saveJobIdToLocalStorage(jobId) {
+        if (!jobId) return;
+        window.localStorage.setItem("morphy_job_id", jobId);
+      }
+
+      function downloadSessionKeyFile(sessionId) {
+        const now = new Date();
+        const iso = now.toISOString();
+        const safeStamp = iso.replace(/[:.]/g, "-");
+        const fileName = `${safeStamp}-session-key.txt`;
+        const text = `createdAt=${iso}\nsessionId=${sessionId}\n`;
+        const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }
+
+      function isUuid(value) {
+        return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+          value || "",
+        );
+      }
+
+      function setStatus(text) {
+        el.statusMessage.textContent = text || "";
+        if (text) {
+          showToast(text, "success");
+        }
+      }
+
+      function setError(text) {
+        el.errorMessage.textContent = text || "";
+        if (text) {
+          showToast(text, "error");
+        }
+      }
+
+      function showToast(message, type = "success") {
+        if (!message || !el.toastContainer) return;
+        const toast = document.createElement("div");
+        toast.className = `toast ${type === "error" ? "toast-error" : "toast-success"}`;
+        toast.textContent = String(message);
+        el.toastContainer.appendChild(toast);
+
+        const closeToast = () => {
+          toast.classList.add("toast-hide");
+          window.setTimeout(() => {
+            if (toast.parentNode) {
+              toast.parentNode.removeChild(toast);
+            }
+          }, 180);
+        };
+
+        window.setTimeout(closeToast, type === "error" ? 5600 : 3200);
+      }
+
+      async function copyText(text) {
+        const raw = String(text || "");
+        if (!raw) {
+          throw new Error("Nothing to copy.");
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(raw);
+          return;
+        }
+        const ta = document.createElement("textarea");
+        ta.value = raw;
+        ta.setAttribute("readonly", "readonly");
+        ta.style.position = "fixed";
+        ta.style.left = "-9999px";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+      }
+
+      function renderLastProducedIds(ids) {
+        const list = Array.isArray(ids) ? ids : [];
+        if (!list.length) {
+          el.lastProducedIdsText.textContent = "-";
+          return;
+        }
+        if (list.length <= 30) {
+          el.lastProducedIdsText.textContent = list.join(", ");
+          return;
+        }
+        const shown = list.slice(0, 30).map((x) => escapeHtml(x)).join(", ");
+        const remaining = list.length - 30;
+        el.lastProducedIdsText.innerHTML = `
+          <details>
+            <summary>Showing first 30 IDs (${remaining} more)</summary>
+            <div class="mono small">${shown}</div>
+            <div class="mono small" style="margin-top: 6px">${list.slice(30).map((x) => escapeHtml(x)).join(", ")}</div>
+          </details>
+        `;
+      }
+
+      function renderSummaryIssues(iterations) {
+        if (!el.summaryIssuesBox) return;
+        const list = Array.isArray(iterations) ? iterations : [];
+        const issues = list
+          .filter((it) => {
+            const status = (it?.status || "").toUpperCase();
+            return status === "FAILED" || status === "ERROR" || (Array.isArray(it?.failures) && it.failures.length > 0);
+          })
+          .slice(-3);
+        if (!issues.length) {
+          el.summaryIssuesBox.textContent = "No highlighted step issues.";
+          return;
+        }
+        el.summaryIssuesBox.innerHTML = issues
+          .map((it) => {
+            const idx = Number.isFinite(it?.index) ? `#${it.index}` : "#?";
+            const phase = (it?.details?.phase || "UNKNOWN").toUpperCase();
+            const status = (it?.status || "UNKNOWN").toUpperCase();
+            const failures = Array.isArray(it?.failures) && it.failures.length
+              ? ` - failures: ${it.failures.slice(0, 3).join(", ")}`
+              : "";
+            return `<div><strong>${idx} ${phase}</strong> (${status})${failures}</div>`;
+          })
+          .join("");
+      }
+
+      function renderReplayTimeline() {
+        const events = Array.isArray(state.replay) ? state.replay : [];
+        if (!el.replayTimelineList) return;
+        if (!events.length) {
+          el.replayTimelineList.innerHTML =
+            `<div class="muted">No replay events loaded. Click "Load Replay".</div>`;
+          return;
+        }
+        const byIndex = new Map();
+        events.forEach((ev) => {
+          const raw = ev?.index;
+          const parsed = Number.parseInt(String(raw), 10);
+          const idx = Number.isFinite(parsed) ? parsed : -1;
+          if (!byIndex.has(idx)) {
+            byIndex.set(idx, []);
+          }
+          byIndex.get(idx).push(ev);
+        });
+
+        const sortedIndexes = Array.from(byIndex.keys()).sort((a, b) => a - b);
+        el.replayTimelineList.innerHTML = sortedIndexes
+          .map((idx) => {
+            const items = byIndex.get(idx) || [];
+            const shownIdx = idx >= 0 ? idx : "?";
+            const body = items
+              .map((ev) => {
+                const phase = escapeHtml((ev?.phase || "UNKNOWN").toString());
+                const status = escapeHtml((ev?.status || "UNKNOWN").toString());
+                const summary = escapeHtml((ev?.summary || "-").toString());
+                const started = escapeHtml((ev?.startedAt || "-").toString());
+                const ended = escapeHtml((ev?.endedAt || "-").toString());
+                const before = Number.isFinite(ev?.beforeCount) ? ev.beforeCount : "-";
+                const after = Number.isFinite(ev?.afterCount) ? ev.afterCount : "-";
+                const failures = Array.isArray(ev?.failures) && ev.failures.length
+                  ? ev.failures.map((f) => escapeHtml(String(f))).join(", ")
+                  : "-";
+                return `
+                  <div style="padding: 6px 0; border-bottom: 1px dashed #e5ecfb;">
+                    <div><strong>${phase}</strong> (${status})</div>
+                    <div><strong>Summary:</strong> ${summary}</div>
+                    <div><strong>Started:</strong> ${started}</div>
+                    <div><strong>Ended:</strong> ${ended}</div>
+                    <div><strong>before/after:</strong> ${before} / ${after}</div>
+                    <div><strong>Failures:</strong> ${failures}</div>
+                  </div>
+                `;
+              })
+              .join("");
+            return `
+              <details class="replay-item small">
+                <summary>Index #${shownIdx}</summary>
+                <div class="replay-item-body">${body}</div>
+              </details>
+            `;
+          })
+          .join("");
+      }
+
+      function escapeHtml(value) {
+        return String(value || "")
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;")
+          .replaceAll('"', "&quot;")
+          .replaceAll("'", "&#39;");
+      }
+
+      function renderUserProjects() {
+        const projects = Array.isArray(state.userProjects) ? state.userProjects : [];
+        if (!el.userProjectsBody) return;
+        if (!projects.length) {
+          el.userProjectsBody.innerHTML = `<tr><td colspan="4" class="muted">No projects.</td></tr>`;
+          return;
+        }
+        el.userProjectsBody.innerHTML = projects
+          .map((project) => {
+            const projectId = project.projectId || "";
+            const projectName = project.projectName || "(unnamed)";
+            const permission = (project.permission || "owner").toLowerCase();
+            const isOwner = permission === "owner";
+            const isCurrent = state.sessionId && state.sessionId === projectId;
+            const shareToken = project.shareToken || "";
+            const shareEnabled = Boolean(project.shareEnabled && shareToken);
+            return `
+              <tr>
+                <td>
+                  <input
+                    type="text"
+                    data-project-name-input="${escapeHtml(projectId)}"
+                    value="${escapeHtml(projectName)}"
+                    style="min-width: 220px"
+                    ${isOwner ? "" : "disabled"}
+                  />
+                  ${isCurrent ? '<span class="pill">Current</span>' : ""}
+                </td>
+                <td><span class="badge ${isOwner ? "badge-ok" : "badge-warn"}">${escapeHtml(permission.toUpperCase())}</span></td>
+                <td class="mono">${escapeHtml(projectId)}</td>
+                <td>
+                  <div class="actions">
+                    ${isOwner ? `<button type="button" data-project-rename="${escapeHtml(projectId)}">Rename</button>` : ""}
+                    ${isOwner ? `<button type="button" data-project-delete="${escapeHtml(projectId)}">Delete</button>` : ""}
+                    <button type="button" data-project-load="${escapeHtml(projectId)}">Load</button>
+                    ${isOwner ? `<button type="button" data-project-share="${escapeHtml(projectId)}">Share</button>` : ""}
+                    ${isOwner && shareEnabled ? `<button type="button" data-project-unshare="${escapeHtml(projectId)}">Unshare</button>` : ""}
+                    ${isOwner && shareEnabled ? `<button type="button" data-project-share-copy="${escapeHtml(projectId)}" data-project-share-token="${escapeHtml(shareToken)}">Copy Link</button>` : ""}
+                  </div>
+                </td>
+              </tr>
+            `;
+          })
+          .join("");
+      }
+
+      async function renameProject(projectId) {
+        if (!projectId) {
+          throw new Error("projectId is required.");
+        }
+        const input = document.querySelector(
+          `input[data-project-name-input='${projectId}']`,
+        );
+        const projectName = (input?.value || "").trim();
+        if (!projectName) {
+          throw new Error("Project name cannot be empty.");
+        }
+        await apiFetch("/auth/project/rename", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ projectId, projectName }),
+        });
+        await refreshAuthState();
+        setStatus("Project renamed.");
+      }
+
+      async function deleteProject(projectId) {
+        if (!projectId) {
+          throw new Error("projectId is required.");
+        }
+        const ok = window.confirm(
+          "Delete this project permanently? This removes uploads, outputs, and job history.",
+        );
+        if (!ok) return;
+        await apiFetch("/auth/project/delete", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ projectId }),
+        });
+        if (state.sessionId === projectId) {
+          state.sessionId = "";
+          state.projectPermission = "owner";
+          state.jobId = "";
+          state.files = [];
+          state.analysis = null;
+          state.testCases = null;
+          state.replay = null;
+          state.jobStatus = null;
+          window.localStorage.removeItem("morphy_session_id");
+          window.localStorage.removeItem("morphy_job_id");
+        }
+        await refreshAuthState();
+        renderFiles();
+        setStatus("Project deleted.");
+      }
+
+      async function shareProject(projectId) {
+        if (!projectId) {
+          throw new Error("projectId is required.");
+        }
+        const data = await apiFetch("/auth/project/share", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ projectId }),
+        });
+        if (data?.user) {
+          state.userProjects = Array.isArray(data.user.projects) ? data.user.projects : [];
+        } else {
+          await refreshAuthState();
+        }
+        const link = data?.shareUrl || buildShareUrl(data?.shareToken || "");
+        setStatus(link ? `Share enabled. Link copied: ${link}` : "Share enabled.");
+        if (link) {
+          await copyText(link);
+        }
+        renderState();
+      }
+
+      async function unshareProject(projectId) {
+        if (!projectId) {
+          throw new Error("projectId is required.");
+        }
+        const data = await apiFetch("/auth/project/unshare", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ projectId }),
+        });
+        if (data?.user) {
+          state.userProjects = Array.isArray(data.user.projects) ? data.user.projects : [];
+        } else {
+          await refreshAuthState();
+        }
+        renderState();
+        setStatus("Share disabled.");
+      }
+
+      async function acceptShareToken(token) {
+        const value = String(token || "").trim();
+        if (!value || !state.isAuthenticated) {
+          return;
+        }
+        const data = await apiFetch("/auth/project/accept-share", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token: value }),
+        });
+        if (data?.user) {
+          state.userProjects = Array.isArray(data.user.projects) ? data.user.projects : [];
+        }
+        if (data?.projectId) {
+          state.sessionId = data.projectId;
+          el.loadSessionInput.value = data.projectId;
+          saveSessionIdToLocalStorage(data.projectId);
+        }
+        state.projectPermission = (data?.permission || "viewer").toLowerCase();
+        const url = new URL(window.location.href);
+        url.searchParams.delete("shareToken");
+        window.history.replaceState({}, "", url.toString());
+        setStatus("Shared project added in viewer mode.");
+        await refreshState();
+      }
+      // endregion
+
+      // region Rendering
+      function renderRunSummary() {
+        const status = state.jobStatus || {};
+        const iterations = Array.isArray(status.iterations)
+          ? status.iterations
+          : [];
+        const testSet = Array.isArray(state.testCases?.testSet)
+          ? state.testCases.testSet
+          : [];
+        const successCount = iterations.filter(
+          (it) => (it?.status || "").toUpperCase() === "SUCCESS",
+        ).length;
+        const skippedCount = iterations.filter(
+          (it) => (it?.status || "").toUpperCase() === "SKIPPED",
+        ).length;
+        const failedCount = iterations.filter((it) => {
+          const s = (it?.status || "").toUpperCase();
+          return s === "FAILED" || s === "ERROR";
+        }).length;
+        const failureFlags = iterations.reduce((acc, it) => {
+          const failures = Array.isArray(it?.failures) ? it.failures.length : 0;
+          return acc + failures;
+        }, 0);
+        const metamorphismSuccess = iterations.some(
+          (it) =>
+            (it?.details?.phase || "").toUpperCase() ===
+              "CHECK_METAMORPHISMS" &&
+            (it?.status || "").toUpperCase() === "SUCCESS",
+        );
+        const metamorphismSkipped = iterations.some(
+          (it) =>
+            (it?.details?.phase || "").toUpperCase() ===
+              "CHECK_METAMORPHISMS" &&
+            (it?.status || "").toUpperCase() === "SKIPPED",
+        );
+        const metamorphismSkippedIteration = [...iterations]
+          .reverse()
+          .find(
+            (it) =>
+              (it?.details?.phase || "").toUpperCase() ===
+                "CHECK_METAMORPHISMS" &&
+              (it?.status || "").toUpperCase() === "SKIPPED",
+          );
+        const metamorphismSkipReason = (
+          metamorphismSkippedIteration?.summary ||
+          metamorphismSkippedIteration?.message ||
+          ""
+        )
+          .toString()
+          .trim();
+        const classifyCorrectness = (value) => {
+          const raw = String(value || "").trim().toLowerCase();
+          if (!raw) {
+            return "pending";
+          }
+          let hasPass = false;
+          let hasFail = false;
+          const parts = raw
+            .split(";")
+            .map((part) => part.trim())
+            .filter(Boolean);
+          for (const part of parts) {
+            const eq = part.indexOf("=");
+            const token = (eq >= 0 ? part.slice(eq + 1) : part).trim();
+            if (
+              ["fail", "failed", "error", "false", "incorrect", "wrong"].includes(
+                token,
+              )
+            ) {
+              hasFail = true;
+            } else if (
+              [
+                "pass",
+                "passed",
+                "success",
+                "succeeded",
+                "ok",
+                "true",
+                "correct",
+              ].includes(token)
+            ) {
+              hasPass = true;
+            }
+          }
+          if (hasFail) return "fail";
+          if (hasPass) return "pass";
+          return "pending";
+        };
+        let testPassCount = 0;
+        let testFailCount = 0;
+        let testPendingCount = 0;
+        for (const t of testSet) {
+          const stateLabel = classifyCorrectness(t?.correctness);
+          if (stateLabel === "pass") {
+            testPassCount += 1;
+          } else if (stateLabel === "fail") {
+            testFailCount += 1;
+          } else {
+            testPendingCount += 1;
+          }
+        }
+        const testTotalCount = testSet.length;
+        const parseCount = (value) => {
+          const num = Number(value);
+          if (!Number.isFinite(num) || num < 0) {
+            return null;
+          }
+          return Math.floor(num);
+        };
+        const latestExecuteIteration = [...iterations]
+          .reverse()
+          .find(
+            (it) => (it?.details?.phase || "").toUpperCase() === "EXECUTE",
+          );
+        const executeDetails = latestExecuteIteration?.details || {};
+        const executeTotalCount = parseCount(
+          executeDetails.totalTests ??
+            executeDetails.beforeCount ??
+            executeDetails.correctnessTotalCount,
+        );
+        const executeDoneCount = parseCount(executeDetails.executedCount);
+        const executeCrashCount = parseCount(executeDetails.crashedCount) ?? 0;
+        const executeSuccessCount =
+          executeDoneCount == null
+            ? null
+            : Math.max(0, executeDoneCount - executeCrashCount);
+        const executePassCount = parseCount(
+          executeDetails.correctnessPassCount,
+        );
+        const executeFailCount = parseCount(
+          executeDetails.correctnessFailCount,
+        );
+        const executePendingCount = parseCount(
+          executeDetails.correctnessPendingCount,
+        );
+        const latestMetamorphismIteration = [...iterations]
+          .reverse()
+          .find(
+            (it) =>
+              (it?.details?.phase || "").toUpperCase() ===
+              "CHECK_METAMORPHISMS",
+          );
+        const metamorphismDetails = latestMetamorphismIteration?.details || {};
+        const metamorphismTotalCount = parseCount(
+          metamorphismDetails.correctnessTotalCount ??
+            metamorphismDetails.afterCount ??
+            metamorphismDetails.beforeCount,
+        );
+        const metamorphismPassCount = parseCount(
+          metamorphismDetails.correctnessPassCount,
+        );
+        const metamorphismFailCount = parseCount(
+          metamorphismDetails.correctnessFailCount,
+        );
+        const metamorphismPendingCount = parseCount(
+          metamorphismDetails.correctnessPendingCount,
+        );
+        const metamorphismPendingAsFailure =
+          (metamorphismPendingCount ?? 0) > 0;
+
+        let verdictLabel = "NO DATA";
+        let verdictClass = "badge badge-warn";
+        let summaryNote =
+          "Run Analyze Spec and execute a step to populate summary.";
+        const workerStateUpper = (state.workerState || "").toUpperCase();
+        if (workerStateUpper === "FAILED") {
+          verdictLabel = "FAILED";
+          verdictClass = "badge badge-error";
+          summaryNote = "Worker failed. Check error message and worker.log.";
+        } else if (iterations.length === 0) {
+          verdictLabel = workerStateUpper || "NO DATA";
+          verdictClass = "badge badge-warn";
+          summaryNote = "No iteration records yet.";
+        } else if (
+          failedCount > 0 ||
+          failureFlags > 0 ||
+          metamorphismSkipped ||
+          metamorphismPendingAsFailure
+        ) {
+          verdictLabel = "ATTENTION";
+          verdictClass = "badge badge-warn";
+          if (metamorphismSkipped) {
+            summaryNote = metamorphismSkipReason
+              ? `Metamorphism skipped: ${metamorphismSkipReason}`
+              : "Metamorphism step was skipped. Result is not a full pass.";
+          } else if (metamorphismPendingAsFailure) {
+            summaryNote = "Metamorphism left pending cases; these are treated as failures.";
+          } else if (failureFlags > 0) {
+            summaryNote = "Step failures were reported inside iterations.";
+          } else {
+            summaryNote = "At least one step failed.";
+          }
+        } else if (workerStateUpper === "COMPLETED" && metamorphismSuccess) {
+          verdictLabel = "PASS";
+          verdictClass = "badge badge-ok";
+          summaryNote = "Completed with successful metamorphism validation.";
+        } else if (workerStateUpper === "COMPLETED") {
+          verdictLabel = "COMPLETED";
+          verdictClass = "badge badge-warn";
+          summaryNote = "Completed, but metamorphism validation is missing.";
+        } else if (
+          workerStateUpper === "RUNNING" ||
+          workerStateUpper === "QUEUED"
+        ) {
+          verdictLabel = workerStateUpper;
+          verdictClass = "badge badge-warn";
+          summaryNote = "Run is still in progress.";
+        }
+
+        el.summaryVerdict.innerHTML = `<span class="${verdictClass}">${verdictLabel}</span>`;
+        el.summaryIterations.textContent = String(iterations.length);
+        el.summaryCounts.textContent = `${successCount} / ${skippedCount} / ${failedCount}`;
+        if (metamorphismSuccess) {
+          el.summaryMetamorphism.textContent = "Passed";
+        } else if (metamorphismSkipped) {
+          el.summaryMetamorphism.textContent = "Skipped";
+        } else {
+          el.summaryMetamorphism.textContent = "Not executed";
+        }
+        let testPoolSummary = "";
+        let testPoolSummaryHtml = "";
+        if (
+          metamorphismTotalCount != null &&
+          metamorphismPassCount != null &&
+          metamorphismFailCount != null
+        ) {
+          const pending = metamorphismPendingCount ?? 0;
+          const effectiveFail = metamorphismFailCount + pending;
+          testPoolSummary = `${metamorphismPassCount} / ${metamorphismTotalCount} correctness-pass`;
+          testPoolSummary += ` (${effectiveFail} failed incl. pending, fail=${effectiveFail})`;
+          testPoolSummaryHtml =
+            `${metamorphismPassCount} / ${metamorphismTotalCount} pass` +
+            `<br><span class="small muted">detail:</span>` +
+            `<br><span class="small muted">- fail: ${effectiveFail}</span>`;
+        } else if (executeSuccessCount != null && executeTotalCount != null) {
+          testPoolSummary = `${executeSuccessCount} / ${executeTotalCount} execute-success (${executeCrashCount} crashed)`;
+          if (
+            executePassCount != null &&
+            executeFailCount != null &&
+            executePendingCount != null
+          ) {
+            testPoolSummary += ` | correctness: ${executePassCount} pass, ${executeFailCount} fail`;
+          }
+          testPoolSummaryHtml = testPoolSummary;
+        } else {
+          testPoolSummary = `${testPassCount} / ${testTotalCount} passed`;
+          if (testFailCount > 0) {
+            testPoolSummary += ` (${testFailCount} failed)`;
+          }
+          testPoolSummaryHtml = testPoolSummary;
+        }
+        el.summaryTestPoolCounts.innerHTML = testPoolSummaryHtml || testPoolSummary;
+        el.summaryNote.textContent = summaryNote;
+      }
+
+      function renderState() {
+        const displayName = state.userName || state.userEmail || "";
+        el.authEmailInput.value = state.userEmail || el.authEmailInput.value || "";
+        el.authStateText.textContent = state.isAuthenticated
+          ? `Logged in as ${displayName}`
+          : "Not logged in";
+        el.authProjectsText.textContent = state.userProjects.length
+          ? state.userProjects
+              .map((p) => `${p.projectName || "(unnamed)"} (${p.projectId})`)
+              .join(", ")
+          : "-";
+        renderUserProjects();
+        if (el.userAccountCard) {
+          el.userAccountCard.style.display = state.isAuthenticated ? "none" : "";
+        }
+        if (el.topLogoutBtn) {
+          el.topLogoutBtn.style.display = state.isAuthenticated ? "" : "none";
+        }
+        if (el.sidebarLogoutBtn) {
+          el.sidebarLogoutBtn.style.display = state.isAuthenticated ? "" : "none";
+        }
+        el.authRegisterBtn.disabled = false;
+        el.authLoginBtn.disabled = false;
+        el.authLogoutBtn.disabled = !state.isAuthenticated;
+
+        el.sessionId.textContent = state.sessionId || "(none)";
+        if (el.projectPermissionText) {
+          el.projectPermissionText.textContent = (state.projectPermission || "owner").toLowerCase();
+        }
+        el.jobId.textContent = state.jobId || "(none)";
+        el.ticketState.textContent = state.ticketState || "UNKNOWN";
+        el.workerState.textContent = state.workerState || "UNKNOWN";
+        el.uploadsLocked.textContent = String(state.uploadsLocked);
+        el.jobStatusJson.textContent = JSON.stringify(
+          state.jobStatus || {},
+          null,
+          2,
+        );
+        renderRunSummary();
+        const iterations = state.jobStatus?.iterations || [];
+        const lastIteration = iterations.length
+          ? iterations[iterations.length - 1]
+          : null;
+        renderSummaryIssues(iterations);
+        const nextActions =
+          (lastIteration && lastIteration.nextActions) ||
+          state.jobStatus?.nextActions ||
+          [];
+        el.nextActionsText.textContent =
+          nextActions && nextActions.length ? nextActions.join(", ") : "-";
+        const beforeCount = lastIteration?.details?.beforeCount;
+        const afterCount = lastIteration?.details?.afterCount;
+        if (lastIteration) {
+          el.lastStepSummaryText.textContent = `${lastIteration.status || "UNKNOWN"}: ${lastIteration.summary || "-"}`;
+          if (Number.isFinite(beforeCount) && Number.isFinite(afterCount)) {
+            const delta = afterCount - beforeCount;
+            const deltaSign = delta > 0 ? `+${delta}` : `${delta}`;
+            el.lastStepDeltaText.textContent = `before=${beforeCount}, after=${afterCount}, delta=${deltaSign}`;
+          } else {
+            el.lastStepDeltaText.textContent = "-";
+          }
+          renderLastProducedIds(lastIteration.producedIds || []);
+          el.lastFailuresText.textContent =
+            lastIteration.failures && lastIteration.failures.length
+              ? lastIteration.failures.join(", ")
+              : "-";
+        } else {
+          el.lastStepSummaryText.textContent = "-";
+          el.lastStepDeltaText.textContent = "-";
+          renderLastProducedIds([]);
+          el.lastFailuresText.textContent = "-";
+        }
+
+        const viewerMode = isViewerMode();
+        const disableUpload =
+          !state.isAuthenticated || !state.sessionId || state.uploadsLocked || viewerMode;
+        const disableStart =
+          !state.isAuthenticated || !state.sessionId || state.uploadsLocked || viewerMode;
+        const hasSpecClassUpload = (state.files || []).some((f) => {
+          const rel = (f?.relativePath || "").toLowerCase();
+          return rel.startsWith("uploads/spec/") && rel.endsWith(".class");
+        });
+        const hasMetamorphisms = Boolean(
+          state.analysis &&
+          Array.isArray(state.analysis.metamorphisms) &&
+          state.analysis.metamorphisms.length > 0,
+        );
+        el.createSessionBtn.disabled = !state.isAuthenticated;
+        el.loadSessionBtn.disabled = !state.isAuthenticated;
+        if (el.projectNameInput) {
+          el.projectNameInput.disabled = !state.isAuthenticated;
+        }
+        if (el.loadSessionInput) {
+          el.loadSessionInput.disabled = !state.isAuthenticated;
+        }
+        el.analyzeSpecBtn.disabled = disableStart || !hasSpecClassUpload;
+        el.startJobBtn.disabled = disableStart || !hasMetamorphisms;
+        el.autoRunBtn.disabled = disableStart || !hasMetamorphisms;
+        el.startJobBtn.style.display = hasMetamorphisms ? "" : "none";
+        el.autoRunBtn.style.display = hasMetamorphisms ? "" : "none";
+        if (el.cancelJobBtn) {
+          const canCancel =
+            state.sessionId &&
+            ["QUEUED", "RUNNING"].includes(
+              (state.workerState || "").toUpperCase(),
+            );
+          el.cancelJobBtn.disabled = viewerMode || !canCancel;
+        }
+        el.checkMetamorphismsBtn.disabled = disableStart || !hasMetamorphisms;
+        if (el.filterBtn) el.filterBtn.disabled = disableStart;
+        if (el.measureBtn) el.measureBtn.disabled = disableStart;
+        if (el.saveStateBtn) el.saveStateBtn.disabled = disableStart;
+        if (el.loadStateBtn) el.loadStateBtn.disabled = disableStart;
+
+        const hasSeedProgress =
+          Boolean(state.testCases && Array.isArray(state.testCases.testSet) && state.testCases.testSet.length > 0) ||
+          Boolean(
+            (state.jobStatus?.iterations || []).some((it) => {
+              const phase = (it?.details?.phase || "").toUpperCase();
+              const status = (it?.status || "").toUpperCase();
+              return phase === "MAKE_SEEDS" && status === "SUCCESS";
+            }),
+          );
+        el.clearProgressBtn.disabled = disableStart || !hasSeedProgress;
+
+        if (el.uploadSelectedBtn) el.uploadSelectedBtn.disabled = disableUpload;
+        if (el.uploadFilesInput) el.uploadFilesInput.disabled = disableUpload;
+        if (el.selectAllUploadsBtn) el.selectAllUploadsBtn.disabled = disableUpload;
+        if (el.deselectAllUploadsBtn) el.deselectAllUploadsBtn.disabled = disableUpload;
+        if (el.removeSelectedUploadsBtn) el.removeSelectedUploadsBtn.disabled = disableUpload;
+        if (el.clearUploadedUploadsBtn) el.clearUploadedUploadsBtn.disabled = disableUpload;
+
+        if (state.analysis) {
+          el.analysisCard.style.display = "block";
+          renderAnalysisOptions();
+        } else {
+          el.analysisCard.style.display = "none";
+        }
+        renderReplayTimeline();
+        el.replayJson.textContent = JSON.stringify(state.replay || [], null, 2);
+      }
+
+      function renderAnalysisOptions() {
+        if (!state.analysis || typeof state.analysis !== "object") {
+          el.analysisCard.style.display = "none";
+          return;
+        }
+        const renderCheckboxes = (container, items, nameBase) => {
+          if (!items || !items.length) {
+            container.innerHTML = "<span class='muted'>None found</span>";
+            return;
+          }
+          container.innerHTML = items
+            .map(
+              (item) => `
+            <label style="margin-right: 15px;">
+              <input type="checkbox" name="${nameBase}[]" value="${item}" checked /> ${item}
+            </label>
+          `,
+            )
+            .join("");
+        };
+
+        renderCheckboxes(
+          el.seedMakersContainer,
+          state.analysis.makeSeeds,
+          "seed",
+        );
+        renderCheckboxes(
+          el.datamorphismsContainer,
+          state.analysis.datamorphisms,
+          "datamorph",
+        );
+        renderCheckboxes(
+          el.metamorphismsContainer,
+          state.analysis.metamorphisms,
+          "metamorph",
+        );
+        renderCheckboxes(
+          el.filterDetectedContainer,
+          state.analysis.testSetFilters,
+          "setFilter",
+        );
+        if (
+          state.analysis.testSetFilters &&
+          state.analysis.testSetFilters.length > 0
+        ) {
+          el.filterInput.value = state.analysis.testSetFilters.join(", ");
+        }
+        const metrics = state.analysis.testSetMetrics || [];
+        if (el.measureDetectedSelect) {
+          if (!metrics.length) {
+            el.measureDetectedSelect.innerHTML = `<option value="">(none)</option>`;
+          } else {
+            el.measureDetectedSelect.innerHTML = metrics
+              .map((metric) => `<option value="${metric}">${metric}</option>`)
+              .join("");
+          }
+        }
+        if (metrics.length > 0) {
+          el.measureMetricInput.value = metrics[0];
+          if (el.measureDetectedSelect) {
+            el.measureDetectedSelect.value = metrics[0];
+          }
+        }
+      }
+
+      function renderFiles() {
+        const files = state.files || [];
+        if (!files.length) {
+          el.fileTableBody.innerHTML = `<tr><td colspan="4" class="muted">No files.</td></tr>`;
+          return;
+        }
+        el.fileTableBody.innerHTML = files
+          .map((f) => {
+            const relPath = f.relativePath || "";
+            const encoded = encodeURIComponent(relPath);
+            const deleteDisabled = state.uploadsLocked || isViewerMode() ? "disabled" : "";
+            const downloadUrl = `/gcs/files/download?path=${encoded}`;
+            return `
+            <tr>
+              <td class="mono file-path-cell">${relPath}</td>
+              <td>${bytesToText(f.size)}</td>
+              <td>${f.updated || "-"}</td>
+              <td>
+                <div class="actions">
+                  <a href="${downloadUrl}" target="_blank" rel="noopener">Download</a>
+                  <button type="button" data-delete-path="${relPath}" ${deleteDisabled}>Delete</button>
+                </div>
+              </td>
+            </tr>
+          `;
+          })
+          .join("");
+
+        el.fileTableBody
+          .querySelectorAll("button[data-delete-path]")
+          .forEach((btn) => {
+            btn.addEventListener("click", async () => {
+              const relPath = btn.getAttribute("data-delete-path");
+              await deleteFile(relPath);
+            });
+          });
+      }
+      // endregion
+
+      // region API Actions
+      async function createSession() {
+        clearMessages();
+        const projectName = (el.projectNameInput?.value || "").trim();
+        const data = await apiFetch("/workflow/session/create", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ projectName }),
+        });
+        state.sessionId = data.sessionId;
+        state.projectPermission = "owner";
+        state.jobId = data.jobId || data.sessionId;
+        saveSessionIdToLocalStorage(state.sessionId);
+        saveJobIdToLocalStorage(state.jobId);
+        el.loadSessionInput.value = state.sessionId;
+        downloadSessionKeyFile(state.sessionId);
+        setStatus(`Session created: ${data.sessionId}`);
+        await refreshAuthState();
+        await refreshState();
+      }
+
+      async function loadSessionById(sessionId) {
+        clearMessages();
+        if (!isUuid(sessionId)) {
+          throw new Error("Session key must be a valid UUID.");
+        }
+        const data = await apiFetch("/workflow/session/load", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sessionId }),
+        });
+        state.sessionId = data.sessionId;
+        state.projectPermission = (data.permission || "owner").toLowerCase();
+        state.jobId = data.jobId || data.sessionId;
+        saveSessionIdToLocalStorage(state.sessionId);
+        saveJobIdToLocalStorage(state.jobId);
+        el.loadSessionInput.value = state.sessionId;
+        setStatus(`Loaded session: ${state.sessionId}`);
+        await refreshState();
+      }
+
+      async function refreshState() {
+        clearMessages();
+        if (!state.sessionId) {
+          renderState();
+          renderFiles();
+          setError("Create a session first.");
+          return;
+        }
+        const data = await apiFetch("/workflow/session/state", {
+          method: "GET",
+        });
+        state.sessionId = data.sessionId;
+        state.projectPermission = (data.permission || "owner").toLowerCase();
+        state.jobId = data.jobId || data.sessionId;
+        state.files = data.files || [];
+        state.ticketState = data.ticket?.state || "UNKNOWN";
+        state.workerState = data.workerState || "UNKNOWN";
+        state.jobStatus = data.jobStatus || null;
+        state.uploadsLocked = Boolean(data.uploadsLocked);
+
+        // Try to fetch analysis.json if it exists
+        const analysisFile = state.files.find((f) =>
+          f.relativePath.endsWith("analysis.json"),
+        );
+        if (analysisFile) {
+          try {
+            const encodedPath = encodeURIComponent(analysisFile.relativePath);
+            let analysisData = await apiFetch(
+              `/gcs/files/download?path=${encodedPath}`,
+            );
+            if (typeof analysisData === "string") {
+              analysisData = JSON.parse(analysisData);
+            }
+            state.analysis = analysisData || null;
+          } catch (e) {
+            console.warn("Could not parse analysis.json", e);
+            state.analysis = null;
+          }
+        } else {
+          state.analysis = null;
+        }
+
+        // Try to fetch temp.mts if it exists
+        const mtsFile = state.files.find((f) =>
+          f.relativePath.endsWith("temp.mts"),
+        );
+        if (mtsFile) {
+          const mtsSize = Number(mtsFile.size || 0);
+          if (Number.isFinite(mtsSize) && mtsSize > MAX_PROXY_DOWNLOAD_BYTES) {
+            state.testCases = null;
+            state.testCasesMessage =
+              `temp.mts is too large for App Engine proxy download (${bytesToText(mtsSize)}). Download it directly from Cloud Storage via 'File Session'.`;
+          } else {
+          try {
+            const encodedPath = encodeURIComponent(mtsFile.relativePath);
+            // Parse the new JSON array directly
+            let testsList = await apiFetch(
+              `/gcs/files/download?path=${encodedPath}`,
+            );
+            if (typeof testsList === "string") {
+              testsList = JSON.parse(testsList);
+            }
+            state.testCases = { testSet: testsList };
+            state.testCasesMessage = "";
+          } catch (e) {
+            console.warn("Could not parse temp.mts", e);
+            state.testCases = null;
+            state.testCasesMessage =
+              "Could not load temp.mts in browser. Use direct Cloud Storage download for large files.";
+          }
+          }
+        } else {
+          state.testCases = null;
+          state.testCasesMessage = "";
+        }
+
+        saveSessionIdToLocalStorage(state.sessionId);
+        saveJobIdToLocalStorage(state.jobId);
+        renderState();
+        renderFiles();
+        renderTestCases();
+        setStatus("State refreshed.");
+      }
+
+      async function loadReplay() {
+        clearMessages();
+        if (!state.sessionId) {
+          throw new Error("Create or load a session first.");
+        }
+        const data = await apiFetch("/workflow/session/replay", {
+          method: "GET",
+        });
+        state.replay = data.timeline || [];
+        renderState();
+        setStatus(`Replay loaded. events=${state.replay.length}`);
+      }
+
+      function renderTestCases() {
+        if (!state.testCases || !state.testCases.testSet) {
+          if (state.testCasesMessage) {
+            el.testCasesCard.style.display = "block";
+            el.testCasesSummary.textContent = state.testCasesMessage;
+            el.testCasesBody.innerHTML = `<tr><td colspan="7" class="muted">No preview available.</td></tr>`;
+          } else {
+            el.testCasesCard.style.display = "none";
+            el.testCasesSummary.textContent = "-";
+          }
+          return;
+        }
+        el.testCasesCard.style.display = "block";
+        const tests = state.testCases.testSet;
+        const MAX_ROWS = 500;
+        const rows = tests.slice(0, MAX_ROWS);
+        el.testCasesSummary.textContent =
+          tests.length > MAX_ROWS
+            ? `Showing first ${MAX_ROWS} of ${tests.length} test cases.`
+            : `Showing ${tests.length} test cases.`;
+        if (tests.length === 0) {
+          el.testCasesBody.innerHTML = `<tr><td colspan="7" class="muted">No test cases found.</td></tr>`;
+          return;
+        }
+        el.testCasesBody.innerHTML = rows
+          .map((t) => {
+            let originsStr = "-";
+            if (t.origins && t.origins.length > 0) {
+              originsStr = t.origins.join(", ");
+            }
+            const inputStr =
+              t.input !== undefined && t.input !== null
+                ? JSON.stringify(t.input)
+                : "-";
+            const outputStr =
+              t.output !== undefined && t.output !== null
+                ? JSON.stringify(t.output)
+                : "-";
+
+            return `
+            <tr>
+              <td>${t.id || "-"}</td>
+              <td>${inputStr}</td>
+              <td>${outputStr}</td>
+              <td>${originsStr}</td>
+              <td>${t.feature || "original"}</td>
+              <td>${t.type || "-"}</td>
+              <td>${t.correctness || "-"}</td>
+            </tr>
+          `;
+          })
+          .join("");
+      }
+
+      async function startJob(action = "EXECUTE", payload = {}) {
+        clearMessages();
+        if (!state.sessionId) {
+          throw new Error("Create or load a session first.");
+        }
+
+        const bodyContent = { action, ...payload };
+        const data = await apiFetch("/workflow/session/start", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(bodyContent),
+        });
+        state.jobId = data.jobId || state.sessionId;
+        state.ticketState = data.state || "QUEUED";
+        state.uploadsLocked = Boolean(data.uploadsLocked);
+        saveJobIdToLocalStorage(state.jobId);
+        renderState();
+        setStatus(
+          `Job submitted. action=${action} messageId=${data.messageId}`,
+        );
+        await refreshState();
+      }
+
+      async function cancelJob() {
+        clearMessages();
+        if (!state.sessionId) {
+          throw new Error("Create or load a session first.");
+        }
+        const data = await apiFetch("/workflow/session/cancel", {
+          method: "POST",
+        });
+        setStatus(`Cancel requested for job ${data.jobId}.`);
+        await refreshState();
+      }
+
+      async function clearProgress() {
+        clearMessages();
+        if (!state.sessionId) {
+          throw new Error("Create or load a session first.");
+        }
+        const confirmed = window.confirm(
+          "Clear current progress for this session? Uploaded files will be kept.",
+        );
+        if (!confirmed) {
+          return;
+        }
+        const data = await apiFetch("/workflow/session/clear-progress", {
+          method: "POST",
+        });
+        state.replay = [];
+        state.testCases = null;
+        state.analysis = null;
+        setStatus(`Progress cleared for session ${data.sessionId}.`);
+        await refreshState();
+      }
+
+      async function uploadSelectedFiles() {
+        clearMessages();
+        if (!state.sessionId) {
+          throw new Error("Create a session first.");
+        }
+        const selected = state.uploadQueue.filter(
+          (item) => item.selected && !item.uploaded,
+        );
+        if (!selected.length) {
+          throw new Error("Select at least one pending file to upload.");
+        }
+
+        let successCount = 0;
+        const errors = [];
+        const runtimeNotes = [];
+        for (const item of selected) {
+          const formData = new FormData();
+          formData.append("file", item.file);
+          formData.append("kind", item.kind);
+          formData.append("folder", item.folder);
+          try {
+            const uploadResult = await apiFetch("/gcs/files/upload", {
+              method: "POST",
+              body: formData,
+            });
+            successCount += 1;
+            item.uploaded = true;
+            item.selected = false;
+            item.error = "";
+            const runtime = uploadResult?.runtime || null;
+            if (runtime && runtime.javaVersion && runtime.classMajorVersion) {
+              runtimeNotes.push(
+                `${item.file.name}: Java ${runtime.javaVersion} (class major ${runtime.classMajorVersion}, shard ${runtime.requiredShard || "n/a"})`,
+              );
+            }
+            el.uploadSummary.textContent = `Uploading ${successCount}/${selected.length}...`;
+          } catch (err) {
+            item.error = err.message;
+            errors.push(`${item.file.name}: ${err.message}`);
+          }
+          renderUploadQueue();
+        }
+
+        const runtimeSuffix = runtimeNotes.length
+          ? ` | Detected: ${runtimeNotes.join(" ; ")}`
+          : "";
+        el.uploadSummary.textContent = `Upload complete. Success: ${successCount}, Failed: ${errors.length}${runtimeSuffix}`;
+        if (errors.length) {
+          el.uploadErrors.innerHTML = `<ul>${errors.map((e) => `<li>${e}</li>`).join("")}</ul>`;
+        }
+        await refreshState();
+      }
+
+      async function deleteFile(relativePath) {
+        clearMessages();
+        await apiFetch(
+          `/gcs/files/delete?path=${encodeURIComponent(relativePath)}`,
+          {
+            method: "DELETE",
+          },
+        );
+        setStatus(`Deleted: ${relativePath}`);
+        await refreshState();
+      }
+      // endregion
+
+      // region Event Wiring
+      el.authRegisterBtn.addEventListener("click", async () => {
+        try {
+          await registerUser();
+        } catch (err) {
+          setError(err.message);
+        }
+      });
+
+      el.authLoginBtn.addEventListener("click", async () => {
+        try {
+          await loginUser();
+        } catch (err) {
+          setError(err.message);
+        }
+      });
+
+      el.authLogoutBtn.addEventListener("click", async () => {
+        try {
+          await logoutUser();
+        } catch (err) {
+          setError(err.message);
+        }
+      });
+
+      if (el.topLogoutBtn) {
+        el.topLogoutBtn.addEventListener("click", async () => {
+          try {
+            await logoutUser();
+          } catch (err) {
+            setError(err.message);
+          }
+        });
+      }
+
+      if (el.sidebarLogoutBtn) {
+        el.sidebarLogoutBtn.addEventListener("click", async () => {
+          try {
+            await logoutUser();
+          } catch (err) {
+            setError(err.message);
+          }
+        });
+      }
+
+      if (el.userProjectsBody) {
+        el.userProjectsBody.addEventListener("click", async (event) => {
+          const target = event.target;
+          if (!(target instanceof HTMLElement)) return;
+          const renameId = target.getAttribute("data-project-rename");
+          const deleteId = target.getAttribute("data-project-delete");
+          const loadId = target.getAttribute("data-project-load");
+          const shareId = target.getAttribute("data-project-share");
+          const unshareId = target.getAttribute("data-project-unshare");
+          const shareCopyId = target.getAttribute("data-project-share-copy");
+          const shareCopyToken = target.getAttribute("data-project-share-token");
+          try {
+            if (renameId) {
+              await renameProject(renameId);
+            } else if (deleteId) {
+              await deleteProject(deleteId);
+            } else if (loadId) {
+              await loadSessionById(loadId);
+            } else if (shareId) {
+              await shareProject(shareId);
+            } else if (unshareId) {
+              await unshareProject(unshareId);
+            } else if (shareCopyId) {
+              const url = buildShareUrl(shareCopyToken);
+              if (!url) {
+                throw new Error("No active share link for this project.");
+              }
+              await copyText(url);
+              setStatus("Share link copied.");
+            }
+          } catch (err) {
+            setError(err.message);
+          }
+        });
+      }
+
+      el.createSessionBtn.addEventListener("click", async () => {
+        try {
+          await createSession();
+        } catch (err) {
+          setError(err.message);
+        }
+      });
+
+      el.refreshStateBtn.addEventListener("click", async () => {
+        try {
+          await refreshState();
+        } catch (err) {
+          setError(err.message);
+        }
+      });
+
+      el.loadReplayBtn.addEventListener("click", async () => {
+        try {
+          await loadReplay();
+        } catch (err) {
+          setError(err.message);
+        }
+      });
+
+      if (el.copyJobStatusBtn) {
+        el.copyJobStatusBtn.addEventListener("click", async () => {
+          try {
+            await copyText(JSON.stringify(state.jobStatus || {}, null, 2));
+            setStatus("Job status JSON copied.");
+          } catch (err) {
+            setError(err.message);
+          }
+        });
+      }
+
+      el.analyzeSpecBtn.addEventListener("click", async () => {
+        try {
+          await startJob("ANALYZE_SPEC");
+        } catch (err) {
+          setError(err.message);
+        }
+      });
+
+      el.startJobBtn.addEventListener("click", async () => {
+        try {
+          const checkedMakers = collectCheckedValues("seed");
+          const checkedMutations = collectCheckedValues("datamorph");
+          const checkedMetamorphisms = collectCheckedValues("metamorph");
+          const payload = collectMutationPayload();
+          const recipePayload = collectAutoRecipePayload();
+          await startJob("EXECUTE", {
+            ...payload,
+            ...recipePayload,
+            seedMakers: checkedMakers,
+            datamorphisms: checkedMutations,
+            metamorphisms: checkedMetamorphisms,
+          });
+        } catch (err) {
+          setError(err.message);
+        }
+      });
+
+      el.autoRunBtn.addEventListener("click", async () => {
+        try {
+          const checkedMakers = collectCheckedValues("seed");
+          const checkedMutations = collectCheckedValues("datamorph");
+          const checkedMetamorphisms = collectCheckedValues("metamorph");
+          const payload = collectMutationPayload();
+          const recipePayload = collectAutoRecipePayload();
+          await startJob("EXECUTE", {
+            ...payload,
+            ...recipePayload,
+            seedMakers: checkedMakers,
+            datamorphisms: checkedMutations,
+            metamorphisms: checkedMetamorphisms,
+          });
+        } catch (err) {
+          setError(err.message);
+        }
+      });
+
+      el.cancelJobBtn.addEventListener("click", async () => {
+        try {
+          await cancelJob();
+        } catch (err) {
+          setError(err.message);
+        }
+      });
+
+      el.clearProgressBtn.addEventListener("click", async () => {
+        try {
+          await clearProgress();
+        } catch (err) {
+          setError(err.message);
+        }
+      });
+
+      el.checkMetamorphismsBtn.addEventListener("click", async () => {
+        try {
+          const checkedMetamorphisms = collectCheckedValues("metamorph");
+          if (checkedMetamorphisms.length === 0) {
+            throw new Error("Please select at least one Metamorphism.");
+          }
+          const guidance = buildMetamorphismGuidance(checkedMetamorphisms);
+          if (guidance.length) {
+            setStatus(`Guidance: ${guidance.join(" ")}`);
+          }
+          await startJob("CHECK_METAMORPHISMS", {
+            metamorphisms: checkedMetamorphisms,
+          });
+        } catch (err) {
+          setError(err.message);
+        }
+      });
+
+      el.makeSeedsBtn.addEventListener("click", async () => {
+        try {
+          const checkedMakers = collectCheckedValues("seed");
+          if (checkedMakers.length === 0) {
+            throw new Error("Please select at least one Seed Maker.");
+          }
+          await startJob("MAKE_SEEDS", { seedMakers: checkedMakers });
+        } catch (err) {
+          setError(err.message);
+        }
+      });
+
+      el.mutateBtn.addEventListener("click", async () => {
+        try {
+          const checkedMutations = collectCheckedValues("datamorph");
+          if (checkedMutations.length === 0) {
+            throw new Error("Please select at least one Datamorphism.");
+          }
+          const payload = collectMutationPayload();
+          await startJob("MUTATE", {
+            ...payload,
+            datamorphisms: checkedMutations,
+          });
+        } catch (err) {
+          setError(err.message);
+        }
+      });
+
+      el.filterBtn.addEventListener("click", async () => {
+        try {
+          const payload = collectFilterPayload();
+          if (payload.testSetFilters.length === 0) {
+            throw new Error("Please enter at least one test-set filter.");
+          }
+          await startJob("FILTER", payload);
+        } catch (err) {
+          setError(err.message);
+        }
+      });
+
+      el.measureBtn.addEventListener("click", async () => {
+        try {
+          await startJob("MEASURE", collectMeasurePayload());
+        } catch (err) {
+          setError(err.message);
+        }
+      });
+
+      if (el.measureDetectedSelect) {
+        el.measureDetectedSelect.addEventListener("change", () => {
+          const selected = (el.measureDetectedSelect.value || "").trim();
+          if (selected) {
+            el.measureMetricInput.value = selected;
+          }
+        });
+      }
+
+      el.saveStateBtn.addEventListener("click", async () => {
+        try {
+          await startJob("SAVE_STATE");
+        } catch (err) {
+          setError(err.message);
+        }
+      });
+
+      el.loadStateBtn.addEventListener("click", async () => {
+        try {
+          await startJob("LOAD_STATE");
+        } catch (err) {
+          setError(err.message);
+        }
+      });
+
+      el.loadSessionBtn.addEventListener("click", async () => {
+        try {
+          const sessionId = (el.loadSessionInput.value || "").trim();
+          await loadSessionById(sessionId);
+        } catch (err) {
+          setError(err.message);
+        }
+      });
+
+      if (el.uploadFilesInput) {
+        el.uploadFilesInput.addEventListener("change", () => {
+          addFilesToUploadQueue(el.uploadFilesInput.files);
+          el.uploadFilesInput.value = "";
+        });
+      }
+
+      if (el.uploadSelectedBtn) {
+        el.uploadSelectedBtn.addEventListener("click", async () => {
+          try {
+            await uploadSelectedFiles();
+          } catch (err) {
+            setError(err.message);
+          }
+        });
+      }
+
+      if (el.selectAllUploadsBtn) {
+        el.selectAllUploadsBtn.addEventListener("click", () => {
+          state.uploadQueue.forEach((item) => {
+            if (!item.uploaded) item.selected = true;
+          });
+          renderUploadQueue();
+        });
+      }
+
+      if (el.deselectAllUploadsBtn) {
+        el.deselectAllUploadsBtn.addEventListener("click", () => {
+          state.uploadQueue.forEach((item) => {
+            item.selected = false;
+          });
+          renderUploadQueue();
+        });
+      }
+
+      if (el.removeSelectedUploadsBtn) {
+        el.removeSelectedUploadsBtn.addEventListener("click", () => {
+          state.uploadQueue = state.uploadQueue.filter((item) => !item.selected);
+          renderUploadQueue();
+        });
+      }
+
+      if (el.clearUploadedUploadsBtn) {
+        el.clearUploadedUploadsBtn.addEventListener("click", () => {
+          state.uploadQueue = state.uploadQueue.filter((item) => !item.uploaded);
+          renderUploadQueue();
+        });
+      }
+
+        if (el.uploadQueueBody) {
+          el.uploadQueueBody.addEventListener("click", (event) => {
+            const target = event.target;
+            if (!(target instanceof HTMLElement)) return;
+            const removeId = target.getAttribute("data-upload-remove");
+          if (!removeId) return;
+          state.uploadQueue = state.uploadQueue.filter((item) => item.id !== removeId);
+          renderUploadQueue();
+        });
+
+        el.uploadQueueBody.addEventListener("change", (event) => {
+          const target = event.target;
+          if (target instanceof HTMLInputElement) {
+            const itemId = target.getAttribute("data-upload-select");
+            if (!itemId) return;
+            const found = state.uploadQueue.find((item) => item.id === itemId);
+            if (found) {
+              found.selected = target.checked;
+            }
+            return;
+          }
+          if (target instanceof HTMLSelectElement) {
+            const itemId = target.getAttribute("data-upload-kind");
+            if (!itemId) return;
+            const found = state.uploadQueue.find((item) => item.id === itemId);
+            if (!found) return;
+            const meta = uploadKindConfig(target.value);
+            found.kind = meta.kind;
+            found.folder = meta.folder;
+          }
+        });
+      }
+      // endregion
+
+      // region Initial Render
+      renderState();
+      renderFiles();
+      renderUploadQueue();
+      const savedSessionId =
+        window.localStorage.getItem("morphy_session_id") || "";
+      if (savedSessionId) {
+        el.loadSessionInput.value = savedSessionId;
+      }
+      const savedJobId = window.localStorage.getItem("morphy_job_id") || "";
+      if (savedJobId) {
+        state.jobId = savedJobId;
+      }
+      renderState();
+      (async () => {
+        try {
+          await refreshAuthState();
+          const shareToken = new URL(window.location.href).searchParams.get("shareToken");
+          if (shareToken) {
+            if (state.isAuthenticated) {
+              await acceptShareToken(shareToken);
+            } else {
+              setError("Please log in first, then open the share link again.");
+            }
+          }
+        } catch (err) {
+          setError(err.message);
+        }
+      })();
+      // endregion
+    </script>
+  </body>
+</html>
