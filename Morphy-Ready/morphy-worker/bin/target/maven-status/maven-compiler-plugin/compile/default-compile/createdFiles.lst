@@ -8,6 +8,7 @@ com\morphy\worker\job\model\JobStatus$Iteration.class
 com\morphy\worker\job\model\JobTicket$DiscoveryMode.class
 morphy\runner\SaveInfoFile.class
 morphy\annotations\TestPool.class
+com\morphy\worker\job\service\JobClaimUnavailableException.class
 com\morphy\worker\job\config\WorkerProperties.class
 morphy\annotations\TestCaseFilter.class
 com\morphy\worker\job\model\JobTicket.class
@@ -17,7 +18,9 @@ Command\MorphyRequester.class
 morphy\runner\myClassLoader.class
 com\morphy\worker\job\model\JobStatus$Worker.class
 Command\MorphyCloud.class
+com\morphy\worker\job\service\GcsJobLeaseService$LeasePayload.class
 Command\MessageWindow.class
+com\morphy\worker\job\service\TicketPublisherService.class
 com\morphy\worker\job\service\JobProcessor$JobPausedException.class
 com\morphy\worker\job\model\JobStatus$LogSummary.class
 com\morphy\worker\job\service\JobStorageService.class
@@ -27,6 +30,7 @@ com\morphy\worker\job\model\JobStatus$ArtifactType.class
 Command\WindowManager.class
 com\morphy\worker\job\model\JobStatus$Progress.class
 com\morphy\worker\job\model\JobTicket$Upload.class
+com\morphy\worker\job\service\JobProcessor$ParallelExecutePlan.class
 morphy\annotations\TestCase.class
 Command\CMDInterface.class
 com\morphy\worker\job\model\JobStatus$Artifact.class
@@ -41,6 +45,7 @@ com\morphy\worker\job\service\MorphyEngineService.class
 com\morphy\worker\job\model\JobTicket$UploadKind.class
 com\morphy\worker\job\service\JobProcessor.class
 com\morphy\worker\job\service\TicketSubscriber.class
+com\morphy\worker\job\service\JobProcessor$LeaseHeartbeat.class
 com\morphy\worker\job\service\WorkspaceService.class
 morphy\annotations\TestSetContainer.class
 com\morphy\worker\job\model\JobStatus$ProcessStatus.class
