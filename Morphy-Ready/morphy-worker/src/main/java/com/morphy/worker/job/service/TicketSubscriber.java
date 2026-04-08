@@ -108,6 +108,17 @@ public class TicketSubscriber {
       }
       int deliveryAttempt = incrementRetryAttempt(ticket);
       if (deliveryAttempt > properties.getMaxDeliveryAttempts()) {
+        if (isRunningState(ticket)) {
+          LOG.info(
+              "event=subscriber.message.retry_exhausted_while_running_skip messageId={} jobId={} deliveryAttempt={} maxAttempts={}",
+              message.getMessageId(),
+              ticket.getJobId(),
+              deliveryAttempt,
+              properties.getMaxDeliveryAttempts());
+          clearRetryAttempt(ticket);
+          consumer.ack();
+          return;
+        }
         jobProcessor.markRetryExhausted(
             ticket,
             deliveryAttempt,
@@ -121,12 +132,25 @@ public class TicketSubscriber {
       consumer.ack();
     } catch (Throwable e) {
       if (e instanceof JobClaimUnavailableException) {
-        LOG.info(
-            "event=subscriber.message.claim_unavailable_retry messageId={} jobId={} error={}",
-            message.getMessageId(),
-            ticket == null ? null : ticket.getJobId(),
-            e.getMessage());
-        consumer.nack();
+        if (ticket != null) {
+          clearRetryAttempt(ticket);
+        }
+        boolean running = ticket != null && isRunningState(ticket);
+        if (running) {
+          LOG.info(
+              "event=subscriber.message.claim_unavailable_ack_running messageId={} jobId={} error={}",
+              message.getMessageId(),
+              ticket.getJobId(),
+              e.getMessage());
+          consumer.ack();
+        } else {
+          LOG.info(
+              "event=subscriber.message.claim_unavailable_retry messageId={} jobId={} error={}",
+              message.getMessageId(),
+              ticket == null ? null : ticket.getJobId(),
+              e.getMessage());
+          consumer.nack();
+        }
         return;
       }
       LOG.error("event=subscriber.message.failed messageId={} error={}", message.getMessageId(), e.toString(), e);
@@ -178,6 +202,19 @@ public class TicketSubscriber {
       }
       JobStatus.State state = maybe.get().getState();
       return state == JobStatus.State.COMPLETED || state == JobStatus.State.DONE || state == JobStatus.State.FAILED;
+    } catch (Exception ignored) {
+      return false;
+    }
+  }
+
+  private boolean isRunningState(JobTicket ticket) {
+    try {
+      var maybe = storageService.readStatus(ticket);
+      if (maybe.isEmpty()) {
+        return false;
+      }
+      JobStatus.State state = maybe.get().getState();
+      return state == JobStatus.State.RUNNING || state == JobStatus.State.QUEUED;
     } catch (Exception ignored) {
       return false;
     }

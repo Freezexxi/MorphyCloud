@@ -719,7 +719,7 @@
         <button
           id="startJobBtn"
           type="button"
-          title="Runs the pipeline action EXECUTE (execute test cases + configured auto recipe steps)."
+          title="Runs only the EXECUTE phase on current pool (no auto pre-steps)."
         >
           Execute Tests
         </button>
@@ -2006,6 +2006,25 @@
         el.uploadErrors.innerHTML = "";
       }
 
+      function workerIssueMessage(jobStatus, workerState) {
+        const errorSummary = String(jobStatus?.errorSummary || "").trim();
+        const state = String(workerState || "").trim().toUpperCase();
+        if (!errorSummary) {
+          return "";
+        }
+        const normalized = errorSummary.toLowerCase();
+        if (normalized.includes("retry exhausted")) {
+          return "Worker reported retry exhaustion. This is usually Pub/Sub redelivery/lease contention, not a test logic failure. Refresh once; if job is already completed, this failure can be ignored.";
+        }
+        if (
+          state === "FAILED" &&
+          (normalized.includes("claim lease") || normalized.includes("claim unavailable"))
+        ) {
+          return "Worker failed due to lease-claim contention. This typically indicates duplicate message delivery while another run is active.";
+        }
+        return "";
+      }
+
       async function refreshAuthState() {
         const data = await apiFetch("/auth/me", { method: "GET" });
         if (data && data.authenticated && data.user) {
@@ -3089,6 +3108,10 @@
         renderFiles();
         renderTestCases();
         setStatus("State refreshed.");
+        const issue = workerIssueMessage(state.jobStatus, state.workerState);
+        if (issue) {
+          el.errorMessage.textContent = issue;
+        }
       }
 
       async function loadReplay() {
@@ -3409,11 +3432,17 @@
           const checkedMakers = collectCheckedValues("seed");
           const checkedMutations = collectCheckedValues("datamorph");
           const checkedMetamorphisms = collectCheckedValues("metamorph");
+          const filterPayload = collectFilterPayload();
           const payload = collectMutationPayload();
           const recipePayload = collectAutoRecipePayload();
           await startJob("EXECUTE", {
             ...payload,
+            ...filterPayload,
             ...recipePayload,
+            recipeStartPhase: "EXECUTE",
+            recipeStopAfterPhase: "EXECUTE",
+            queueMode: "WHOLE",
+            stepAction: "",
             seedMakers: checkedMakers,
             datamorphisms: checkedMutations,
             metamorphisms: checkedMetamorphisms,
@@ -3428,10 +3457,12 @@
           const checkedMakers = collectCheckedValues("seed");
           const checkedMutations = collectCheckedValues("datamorph");
           const checkedMetamorphisms = collectCheckedValues("metamorph");
+          const filterPayload = collectFilterPayload();
           const payload = collectMutationPayload();
           const recipePayload = collectAutoRecipePayload();
           await startJob("EXECUTE", {
             ...payload,
+            ...filterPayload,
             ...recipePayload,
             seedMakers: checkedMakers,
             datamorphisms: checkedMutations,
