@@ -249,6 +249,12 @@
         overflow-wrap: anywhere;
         word-break: break-word;
       }
+      .test-case-wrap-cell {
+        white-space: normal;
+        overflow-wrap: anywhere;
+        word-break: break-word;
+        max-width: 320px;
+      }
       .actions {
         display: flex;
         gap: 8px;
@@ -3141,11 +3147,11 @@
             <tr>
               <td>${t.id || "-"}</td>
               <td>${inputStr}</td>
-              <td>${outputStr}</td>
+              <td class="test-case-wrap-cell">${outputStr}</td>
               <td>${originsStr}</td>
               <td>${t.feature || "original"}</td>
               <td>${t.type || "-"}</td>
-              <td>${t.correctness || "-"}</td>
+              <td class="test-case-wrap-cell">${t.correctness || "-"}</td>
             </tr>
           `;
           })
