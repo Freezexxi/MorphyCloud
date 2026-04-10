@@ -218,6 +218,11 @@ public class InvoiceTestSpec {
     }
 
     @TestSetMetric
+    public double defaultMetric() {
+        return AverageTotal();
+    }
+
+    @TestSetMetric
     public double MutantRatioPercent() {
         int total = testSet.testSet.size();
         if (total == 0) {

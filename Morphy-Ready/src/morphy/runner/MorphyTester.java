@@ -414,17 +414,34 @@ public class MorphyTester {
 	public double measureTestSet(String metricsName) {
 		messageAdd("Measure test set using test set metric " + metricsName);
 		double result =-1; 
+		String resolvedMetricName = metricsName;
+		boolean exactMetricFound = false;
 		for (Method m: testSetMetrics){
-			if (!metricsName.equals(m.getName())) {continue;}
+			if (metricsName.equals(m.getName())) {
+				exactMetricFound = true;
+				break;
+			}
+		}
+		if (!exactMetricFound && "default".equals(metricsName)) {
+			for (Method m: testSetMetrics) {
+				if ("defaultMetric".equals(m.getName())) {
+					resolvedMetricName = "defaultMetric";
+					messageAdd("-- Alias resolved: default -> defaultMetric");
+					break;
+				}
+			}
+		}
+		for (Method m: testSetMetrics){
+			if (!resolvedMetricName.equals(m.getName())) {continue;}
 			try {
 				result = (double) m.invoke(tsi);
 			}catch (Exception e) {
-				messageAdd("-- Failed to apply test set metrics " + metricsName);
+				messageAdd("-- Failed to apply test set metrics " + resolvedMetricName);
 				messageAdd("\tReason: "+ e.getCause());
 				return -1;
 			};
 		};
-		messageAdd(metricsName + " = " + result);
+		messageAdd(resolvedMetricName + " = " + result);
 		return result;
 	}
 	

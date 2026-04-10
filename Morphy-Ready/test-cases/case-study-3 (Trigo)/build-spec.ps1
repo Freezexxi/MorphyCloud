@@ -11,7 +11,7 @@ Push-Location $caseStudyDir
 try {
     Get-ChildItem -Path $caseStudyDir -Filter "*.class" -File -ErrorAction SilentlyContinue |
         Remove-Item -Force
-    javac -cp $classPath -d $caseStudyDir Trigonometrics.java TrigonometricsTestSpec.java SimpleTrigonometricsTestSpec.java
+    javac -cp $classPath -d $caseStudyDir Trigonometrics.java TrigonometricsTestSpec.java
 } finally {
     Pop-Location
 }
