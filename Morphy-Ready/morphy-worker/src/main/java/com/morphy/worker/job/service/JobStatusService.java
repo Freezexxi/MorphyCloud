@@ -67,6 +67,7 @@ public class JobStatusService {
     status.setState(JobStatus.State.COMPLETED);
     status.setPhase("COMPLETED");
     status.setStatusVersion(nextVersion(status));
+    status.setErrorSummary(null);
     if (status.getWorker() == null) {
       status.setWorker(new JobStatus.Worker());
     }

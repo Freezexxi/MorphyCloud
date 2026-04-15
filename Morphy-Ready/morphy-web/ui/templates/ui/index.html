@@ -2595,9 +2595,12 @@
         };
         const latestExecuteIteration = [...iterations]
           .reverse()
-          .find(
-            (it) => (it?.details?.phase || "").toUpperCase() === "EXECUTE",
-          );
+          .find((it) => {
+            const phase = String(it?.details?.phase || "").toUpperCase();
+            return (
+              phase === "EXECUTE_PARALLEL_AGGREGATE" || phase === "EXECUTE"
+            );
+          });
         const executeDetails = latestExecuteIteration?.details || {};
         const executeTotalCount = parseCount(
           executeDetails.totalTests ??
@@ -3435,14 +3438,27 @@
           const filterPayload = collectFilterPayload();
           const payload = collectMutationPayload();
           const recipePayload = collectAutoRecipePayload();
+          const queueMode =
+            (recipePayload.queueMode || "WHOLE").trim().toUpperCase() || "WHOLE";
+          const executeOverrides =
+            queueMode === "STEP"
+              ? {
+                  queueMode: "STEP",
+                  recipeStartPhase: "",
+                  recipeStopAfterPhase: "",
+                  stepAction: "EXECUTE",
+                }
+              : {
+                  recipeStartPhase: "EXECUTE",
+                  recipeStopAfterPhase: "EXECUTE",
+                  queueMode: "WHOLE",
+                  stepAction: "",
+                };
           await startJob("EXECUTE", {
             ...payload,
             ...filterPayload,
             ...recipePayload,
-            recipeStartPhase: "EXECUTE",
-            recipeStopAfterPhase: "EXECUTE",
-            queueMode: "WHOLE",
-            stepAction: "",
+            ...executeOverrides,
             seedMakers: checkedMakers,
             datamorphisms: checkedMutations,
             metamorphisms: checkedMetamorphisms,
@@ -3460,10 +3476,13 @@
           const filterPayload = collectFilterPayload();
           const payload = collectMutationPayload();
           const recipePayload = collectAutoRecipePayload();
+          const queueMode =
+            (recipePayload.queueMode || "WHOLE").trim().toUpperCase() || "WHOLE";
           await startJob("EXECUTE", {
             ...payload,
             ...filterPayload,
             ...recipePayload,
+            parallelExecuteForce: queueMode === "WHOLE",
             seedMakers: checkedMakers,
             datamorphisms: checkedMutations,
             metamorphisms: checkedMetamorphisms,

@@ -46,7 +46,20 @@ public class TicketPublisherService {
       }
       publisher = builder.build();
       byte[] payload = objectMapper.writeValueAsBytes(ticket);
-      PubsubMessage message = PubsubMessage.newBuilder().setData(ByteString.copyFrom(payload)).build();
+      String requiredShard = stringParam(ticket, "requiredShard");
+      String jobType = stringParam(ticket, "jobType");
+      PubsubMessage.Builder messageBuilder =
+          PubsubMessage.newBuilder().setData(ByteString.copyFrom(payload));
+      if (!requiredShard.isBlank()) {
+        messageBuilder.putAttributes("required_shard", requiredShard);
+      }
+      if (!jobType.isBlank()) {
+        messageBuilder.putAttributes("job_type", jobType);
+      }
+      if (ticket.getJobId() != null && !ticket.getJobId().isBlank()) {
+        messageBuilder.putAttributes("job_id", ticket.getJobId());
+      }
+      PubsubMessage message = messageBuilder.build();
       ApiFuture<String> future = publisher.publish(message);
       String messageId = future.get();
       LOG.info("event=publisher.ticket.published jobId={} messageId={}", ticket.getJobId(), messageId);
@@ -59,5 +72,13 @@ public class TicketPublisherService {
         channel.shutdownNow();
       }
     }
+  }
+
+  private String stringParam(JobTicket ticket, String key) {
+    if (ticket == null || ticket.getParams() == null || !ticket.getParams().containsKey(key)) {
+      return "";
+    }
+    Object value = ticket.getParams().get(key);
+    return value == null ? "" : String.valueOf(value).trim();
   }
 }

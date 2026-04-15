@@ -34,7 +34,7 @@ PROJECT_PERMISSION_OWNER = "owner"
 PROJECT_PERMISSION_VIEWER = "viewer"
 SUPPORTED_JAVA_VERSIONS = [17, 21, 24]
 APP_ENGINE_PROXY_MAX_DOWNLOAD_BYTES = 30 * 1024 * 1024
-DEFAULT_EXECUTE_TICKET_POOL_LIMIT = 25000
+DEFAULT_EXECUTE_TICKET_POOL_LIMIT = 5000
 DEFAULT_STATUS_JSON_READ_LIMIT_BYTES = 2 * 1024 * 1024
 
 
@@ -1592,6 +1592,7 @@ def workflow_start_job(request):
         step_action = ""
         step_timeout_ms = 300000
         idempotency_key = ""
+        parallel_execute_force = False
         required_shard = ""
         job_type = ""
         if request.body:
@@ -1632,6 +1633,7 @@ def workflow_start_job(request):
             step_action = body_data.get("stepAction", step_action)
             step_timeout_ms = body_data.get("stepTimeoutMs", step_timeout_ms)
             idempotency_key = body_data.get("idempotencyKey", idempotency_key)
+            parallel_execute_force = body_data.get("parallelExecuteForce", parallel_execute_force)
             required_shard = body_data.get("requiredShard", required_shard)
             job_type = body_data.get("jobType", job_type)
 
@@ -1680,6 +1682,10 @@ def workflow_start_job(request):
                 adaptive = adaptive.strip().lower() in {"1", "true", "yes", "on"}
             else:
                 adaptive = bool(adaptive)
+            if isinstance(parallel_execute_force, str):
+                parallel_execute_force = parallel_execute_force.strip().lower() in {"1", "true", "yes", "on"}
+            else:
+                parallel_execute_force = bool(parallel_execute_force)
 
         if action_val:
             try:
@@ -1763,6 +1769,8 @@ def workflow_start_job(request):
             params["stepTimeoutMs"] = step_timeout_ms
             if idempotency_key:
                 params["idempotencyKey"] = idempotency_key.strip()
+            if parallel_execute_force:
+                params["parallelExecuteForce"] = True
             if recipe_clean.lower().replace("_", "").replace("-", "").replace(" ", "") == "explorationrandomwalk":
                 params["strategy"] = "randomWalk"
             params["executeChunkSize"] = EXECUTE_TICKET_POOL_LIMIT

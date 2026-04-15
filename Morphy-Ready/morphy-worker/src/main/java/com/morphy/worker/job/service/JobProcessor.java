@@ -1617,7 +1617,6 @@ public class JobProcessor {
     int crashed = 0;
     int pass = 0;
     int fail = 0;
-    int pending = 0;
     int total = 0;
     List<Map<String, Object>> shards = new ArrayList<>();
     for (Map<String, Object> shardSummary : shardSummaries) {
@@ -1626,7 +1625,6 @@ public class JobProcessor {
       crashed += toInt(details.get("crashedCount"));
       pass += toInt(details.get("correctnessPassCount"));
       fail += toInt(details.get("correctnessFailCount"));
-      pending += toInt(details.get("correctnessPendingCount"));
       total += toInt(details.get("targetRangeCount"));
       Map<String, Object> shardView = new HashMap<>();
       shardView.put("jobId", shardSummary.get("jobId"));
@@ -1646,8 +1644,9 @@ public class JobProcessor {
     payload.put("crashedCount", crashed);
     payload.put("correctnessPassCount", pass);
     payload.put("correctnessFailCount", fail);
-    payload.put("correctnessPendingCount", pending);
+    payload.put("correctnessPendingCount", Math.max(0, total - pass - fail));
     payload.put("targetRangeCount", total);
+    payload.put("phase", "EXECUTE_PARALLEL_AGGREGATE");
     payload.put("summary", "parallel execute: " + executed + "/" + total + " completed, crashed=" + crashed);
     payload.put("shards", shards);
     payload.put("finishedAt", Instant.now().toString());
