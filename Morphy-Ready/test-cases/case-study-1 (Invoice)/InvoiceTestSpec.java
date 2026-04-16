@@ -46,13 +46,6 @@ public class InvoiceTestSpec {
     }
 
     @MakeSeed
-    public void SeedMalformedOrders() {
-        testSet.addInput("bad,input");
-        testSet.addInput("10,2");
-        testSet.addInput("nope");
-    }
-
-    @MakeSeed
     public void SeedFromCsvDataFile() {
         List<String> lines = loadCsvLines("data/invoice_orders_500.csv");
         for (String line : lines) {

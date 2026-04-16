@@ -76,6 +76,7 @@ public class JobProcessor {
     String runId;
     boolean distributed;
     boolean childTicket;
+    boolean rootAutoMode; // true when the originating root job is in AUTO/WHOLE pipeline mode
   }
 
   private final WorkerProperties properties;
@@ -565,6 +566,19 @@ public class JobProcessor {
       }
       case EXECUTE -> {
         if (isStepAlreadyProcessed(ticket, "EXECUTE", ticket.getParams())) {
+          // Parallel AUTO mode: all child shards must finish and the pool merge must be written
+          // to GCS before the root can proceed to CHECK_METAMORPHISMS with a complete pool.
+          String parallelRunId = strParam(ticket, "parallelExecuteRunId", "");
+          boolean wasDistributed = !parallelRunId.isBlank()
+              && intParam(ticket, "parallelExecuteTotalShards", 1) > 1;
+          boolean rootAutoMode = boolParam(ticket, "parallelExecuteRootAutoMode", false);
+          if (wasDistributed && rootAutoMode) {
+            if (!storageService.existsInPrefix(
+                rootOutputPrefix(ticket), parallelMergeCompleteName(parallelRunId))) {
+              throw new JobPausedException(
+                  "Waiting for parallel EXECUTE shard merge to complete. runId=" + parallelRunId);
+            }
+          }
           appendSkippedIteration(ticket, "EXECUTE", engine, "Idempotent duplicate; execute already completed.");
           yield null;
         }
@@ -1258,7 +1272,7 @@ public class JobProcessor {
     if (endIndex < startIndex) {
       endIndex = startIndex;
     }
-    ParallelExecutePlan plan = createParallelExecutePlan(ticket, total, startIndex, endIndex);
+    ParallelExecutePlan plan = createParallelExecutePlan(ticket, total, startIndex, endIndex, snapshotFile);
     startIndex = plan.startIndex;
     endIndex = plan.endIndex;
     int targetCount = Math.max(0, endIndex - startIndex);
@@ -1325,7 +1339,10 @@ public class JobProcessor {
 
     if (plan.distributed) {
       writeParallelShardResult(ticket, aggregate, plan);
-      boolean finalized = tryFinalizeParallelRoot(plan);
+      // All shards (root shard 0 and children) upload their post-execute snapshot to a
+      // shard-specific GCS location so mergeChildSnapshotsIntoRoot can read every shard.
+      uploadShardCheckpoint(ticket, plan, snapshotFile);
+      boolean finalized = tryFinalizeParallelRoot(ticket, plan);
       if (!plan.childTicket && !finalized) {
         throw new JobPausedException(
             "Parallel EXECUTE shards dispatched. Root shard finished; waiting for remaining shards.");
@@ -1338,7 +1355,8 @@ public class JobProcessor {
       JobTicket ticket,
       int total,
       int requestedStartIndex,
-      int requestedEndIndex) {
+      int requestedEndIndex,
+      Path snapshotFile) {
     ParallelExecutePlan plan = new ParallelExecutePlan();
     plan.startIndex = requestedStartIndex;
     plan.endIndex = requestedEndIndex;
@@ -1360,6 +1378,7 @@ public class JobProcessor {
 
     if (plan.childTicket) {
       plan.distributed = true;
+      plan.rootAutoMode = boolParam(ticket, "parallelExecuteRootAutoMode", false);
       return plan;
     }
 
@@ -1369,8 +1388,10 @@ public class JobProcessor {
     boolean forceFanout = boolParam(ticket, "parallelExecuteForce", false);
     String queueMode = normalizeActionName(strParam(ticket, "queueMode", DEFAULT_QUEUE_MODE));
     String stepAction = normalizeActionName(strParam(ticket, "stepAction", ""));
-    boolean executeStepTicket = "STEP".equals(queueMode) && ("EXECUTE".equals(stepAction) || stepAction.isBlank());
-    if (!forceFanout && !executeStepTicket) {
+    boolean isStepMode = "STEP".equals(queueMode);
+    // Block only if this is a STEP ticket explicitly targeting a non-EXECUTE action
+    boolean isNonExecuteStep = isStepMode && !stepAction.isBlank() && !"EXECUTE".equals(stepAction);
+    if (!forceFanout && isNonExecuteStep) {
       return plan;
     }
     int threshold = Math.max(1, properties.getParallelExecuteThreshold());
@@ -1385,6 +1406,7 @@ public class JobProcessor {
     }
 
     plan.distributed = true;
+    plan.rootAutoMode = !isStepMode; // true for WHOLE/AUTO pipeline, false for manual STEP mode
     plan.totalShards = totalShards;
     plan.shardIndex = 0;
     plan.startIndex = requestedStartIndex;
@@ -1395,9 +1417,20 @@ public class JobProcessor {
     ensureParams(ticket).put("parallelExecuteRootJobId", plan.rootJobId);
     ensureParams(ticket).put("parallelExecuteShardSize", plan.shardSize);
     ensureParams(ticket).put("parallelExecuteChild", false);
+    ensureParams(ticket).put("parallelExecuteRootAutoMode", plan.rootAutoMode);
     ensureParams(ticket).put("lockKey", ticket.getJobId());
 
-    publishParallelChildTickets(ticket, requestedStartIndex, requestedEndIndex, total, plan);
+    // Dry-run: write plan to GCS and skip actual dispatch (useful for cloud debugging)
+    if (boolParam(ticket, "parallelExecuteDryRun", false)) {
+      writeParallelDryRunPlan(ticket, plan, requestedStartIndex, requestedEndIndex, total);
+      plan.distributed = false;
+      LOG.info(
+          "event=job.parallel.dry_run rootJobId={} runId={} totalShards={} poolSize={} — DRY RUN: plan written to GCS, no shards published",
+          plan.rootJobId, plan.runId, totalShards, total);
+      return plan;
+    }
+
+    publishParallelChildTickets(ticket, requestedStartIndex, requestedEndIndex, total, plan, snapshotFile);
     return plan;
   }
 
@@ -1406,7 +1439,22 @@ public class JobProcessor {
       int requestedStartIndex,
       int requestedEndIndex,
       int total,
-      ParallelExecutePlan plan) {
+      ParallelExecutePlan plan,
+      Path snapshotFile) {
+    // In AUTO mode the checkpoint has never been uploaded to GCS yet (no uploadArtifacts was
+    // called), so upload it now so every child shard can download the post-FILTER pool.
+    if (plan.rootAutoMode && snapshotFile != null && Files.exists(snapshotFile)) {
+      try {
+        storageService.uploadToPrefix(plan.rootOutputPrefix, snapshotFile, SNAPSHOT_FILE_NAME);
+        LOG.info(
+            "event=job.parallel.pre_dispatch.snapshot_uploaded rootJobId={} runId={}",
+            rootTicket.getJobId(), plan.runId);
+      } catch (Exception e) {
+        LOG.warn(
+            "event=job.parallel.pre_dispatch.snapshot_upload_failed rootJobId={} runId={} error={}",
+            rootTicket.getJobId(), plan.runId, e.getMessage());
+      }
+    }
     String manifestName = parallelManifestName(plan.runId);
     if (!storageService.createTextIfAbsentInPrefix(
         plan.rootOutputPrefix,
@@ -1472,6 +1520,7 @@ public class JobProcessor {
     params.put("parallelExecuteShardIndex", shardIndex);
     params.put("parallelExecuteTotalShards", plan.totalShards);
     params.put("parallelExecuteShardSize", plan.shardSize);
+    params.put("parallelExecuteRootAutoMode", plan.rootAutoMode);
     params.put("snapshotPrefix", snapshotPrefix(rootTicket));
     params.put("controlPrefix", rootOutputPrefix(rootTicket));
     params.put("queueMode", "STEP");
@@ -1546,7 +1595,7 @@ public class JobProcessor {
     }
   }
 
-  private boolean tryFinalizeParallelRoot(ParallelExecutePlan plan) {
+  private boolean tryFinalizeParallelRoot(JobTicket ticket, ParallelExecutePlan plan) {
     if (plan.rootOutputPrefix == null || plan.rootOutputPrefix.isBlank() || !plan.distributed) {
       return false;
     }
@@ -1596,8 +1645,26 @@ public class JobProcessor {
           List.of(),
           null,
           aggregate);
-      String aggregateUri = toGcsUri(plan.rootOutputPrefix, parallelAggregateName(plan.runId));
-      statusService.markDone(rootTicket, properties.getWorkerId(), aggregateUri);
+
+      if (plan.rootAutoMode) {
+        // AUTO pipeline mode: merge all shard snapshots into one pool, write the merge-complete
+        // marker, then publish a continuation ticket so the root resumes immediately without
+        // waiting for Pub/Sub re-delivery of the original paused message.
+        mergeChildSnapshotsIntoRoot(plan, shardSummaries);
+        storageService.createTextIfAbsentInPrefix(
+            plan.rootOutputPrefix,
+            parallelMergeCompleteName(plan.runId),
+            Instant.now().toString(),
+            "text/plain");
+        LOG.info(
+            "event=job.parallel.merge.complete rootJobId={} runId={} totalShards={} — publishing continuation ticket",
+            plan.rootJobId, plan.runId, plan.totalShards);
+        publishContinuationTicket(ticket, plan);
+      } else {
+        // STEP mode: EXECUTE was the only intended step; mark the root job as done.
+        String aggregateUri = toGcsUri(plan.rootOutputPrefix, parallelAggregateName(plan.runId));
+        statusService.markDone(rootTicket, properties.getWorkerId(), aggregateUri);
+      }
       return true;
     } catch (Exception e) {
       LOG.error(
@@ -1671,6 +1738,230 @@ public class JobProcessor {
 
   private String parallelAggregateName(String runId) {
     return "parallel/" + runId + "/aggregate.json";
+  }
+
+  private String parallelMergeCompleteName(String runId) {
+    return "parallel/" + runId + "/merge-complete.lock";
+  }
+
+  // Publishes a continuation ticket so the root job immediately resumes with MEASURE +
+  // CHECK_METAMORPHISMS after all parallel EXECUTE shards have been merged. This avoids
+  // waiting for Pub/Sub to re-deliver the original paused root message (up to ack deadline).
+  // If publishing fails, the merge-complete.lock is already written so the root will still
+  // resume correctly on the next Pub/Sub re-delivery.
+  private void publishContinuationTicket(JobTicket ticket, ParallelExecutePlan plan) {
+    try {
+      JobTicket continuation = buildContinuationTicket(ticket, plan);
+      String messageId = ticketPublisherService.publish(continuation);
+      LOG.info(
+          "event=job.parallel.continuation.published rootJobId={} runId={} messageId={}",
+          plan.rootJobId, plan.runId, messageId);
+    } catch (Exception e) {
+      LOG.error(
+          "event=job.parallel.continuation.publish_failed rootJobId={} runId={} error={}",
+          plan.rootJobId, plan.runId, e.getMessage(), e);
+      // Intentionally swallowed: merge-complete.lock is written; root resumes on re-delivery.
+    }
+  }
+
+  // Builds the continuation ticket that carries the root job's context forward from MEASURE
+  // onward. Uses the root jobId so idempotency markers and lease locks apply to the same job.
+  private JobTicket buildContinuationTicket(JobTicket ticket, ParallelExecutePlan plan) {
+    JobTicket continuation = new JobTicket();
+    continuation.setJobId(plan.rootJobId);
+    continuation.setVersion(ticket.getVersion());
+    continuation.setCreatedAt(Instant.now());
+    continuation.setPreset(ticket.getPreset());
+    continuation.setAction(JobTicket.JobAction.EXECUTE); // EXECUTE action triggers runAutomatic
+    continuation.setUploads(ticket.getUploads());
+
+    JobTicket.Execution execution = new JobTicket.Execution();
+    if (ticket.getExecution() != null) {
+      execution.setDiscoveryMode(ticket.getExecution().getDiscoveryMode());
+      execution.setWorkspacePrefix(ticket.getExecution().getWorkspacePrefix());
+    }
+    execution.setOutputPrefix(plan.rootOutputPrefix);
+    continuation.setExecution(execution);
+
+    Map<String, Object> params = new HashMap<>();
+    if (ticket.getParams() != null) {
+      params.putAll(ticket.getParams());
+    }
+    // Strip child-specific execution params that must not carry to the continuation
+    params.remove("parallelExecuteChild");
+    params.remove("parallelExecuteShardIndex");
+    params.remove("startIndex");
+    params.remove("endIndex");
+    params.remove("stepAction");
+    // Continuation runs the full-pipeline AUTO mode starting from MEASURE.
+    // ensureAutoFinalValidation places CHECK_METAMORPHISMS after MEASURE, so MEASURE=first step
+    // to run means both MEASURE and CHECK_METAMORPHISMS execute in the correct order.
+    params.put("queueMode", "WHOLE");
+    params.put("recipeStartPhase", "MEASURE");
+    params.put("lockKey", plan.rootJobId);
+    // Point snapshot + control at root prefix so the merged pool is loaded on startup
+    params.put("snapshotPrefix", plan.rootOutputPrefix);
+    params.put("controlPrefix", plan.rootOutputPrefix);
+    continuation.setParams(params);
+    return continuation;
+  }
+
+  // GCS prefix where a shard's post-execute checkpoint snapshot is stored.
+  // Children use their own outputPrefix; the root shard (shard 0) uses its rootJobId as the key.
+  private String parallelShardCheckpointPrefix(String rootOutputPrefix, String runId, String shardJobId) {
+    return ensureTrailingSlash(rootOutputPrefix) + "parallel/" + runId + "/shards/" + shardJobId + "/";
+  }
+
+  // Upload every shard's post-execute snapshot to its shard-specific GCS location so
+  // mergeChildSnapshotsIntoRoot can read all shards. Root uses plan.rootJobId as the key;
+  // children use their own jobId (which is recorded in the shard summary for the merge).
+  private void uploadShardCheckpoint(JobTicket ticket, ParallelExecutePlan plan, Path snapshotFile) {
+    if (snapshotFile == null || !Files.exists(snapshotFile)) {
+      return;
+    }
+    String shardJobId = plan.childTicket ? ticket.getJobId() : plan.rootJobId;
+    String shardPrefix = parallelShardCheckpointPrefix(plan.rootOutputPrefix, plan.runId, shardJobId);
+    try {
+      storageService.uploadToPrefix(shardPrefix, snapshotFile, SNAPSHOT_FILE_NAME);
+      LOG.info(
+          "event=job.parallel.shard.checkpoint_uploaded jobId={} runId={} shardIndex={} prefix={}",
+          ticket.getJobId(), plan.runId, plan.shardIndex, shardPrefix);
+    } catch (Exception e) {
+      LOG.warn(
+          "event=job.parallel.shard.checkpoint_upload_failed jobId={} runId={} shardIndex={} error={}",
+          ticket.getJobId(), plan.runId, plan.shardIndex, e.getMessage());
+    }
+  }
+
+  // For each shard, copy its executed range's correctness+output fields into the base
+  // (pre-execute) pool snapshot, producing a single merged snapshot that contains all results.
+  // The merged file overwrites rootOutputPrefix/temp.mts so restoreSnapshotIfAny loads it on resume.
+  private void mergeChildSnapshotsIntoRoot(
+      ParallelExecutePlan plan, List<Map<String, Object>> shardSummaries) {
+    Path tempDir = null;
+    try {
+      tempDir = Files.createTempDirectory("morphy-parallel-merge-");
+
+      // Base = root's pre-execute (post-FILTER) snapshot uploaded before child dispatch
+      Path baseSnapshot = tempDir.resolve("base.json");
+      if (!storageService.downloadFromPrefix(
+          plan.rootOutputPrefix, SNAPSHOT_FILE_NAME, baseSnapshot.toAbsolutePath().toString())) {
+        LOG.warn(
+            "event=job.parallel.merge.base_snapshot_missing rootJobId={} runId={}",
+            plan.rootJobId, plan.runId);
+        return;
+      }
+      com.fasterxml.jackson.databind.node.ArrayNode baseArray =
+          (com.fasterxml.jackson.databind.node.ArrayNode) objectMapper.readTree(baseSnapshot.toFile());
+
+      // Apply each shard's execution results into the base
+      for (Map<String, Object> shardSummary : shardSummaries) {
+        int shardIndex = toInt(shardSummary.get("shardIndex"));
+        Map<String, Object> details = mapValue(shardSummary.get("details"));
+        int shardStart = toInt(details.get("rangeStartIndex"));
+        int shardEnd = toInt(details.get("rangeEndIndexExclusive"));
+        // Shard 0 is the root; all others are children whose jobId is in the summary
+        String shardJobId = shardIndex == 0
+            ? plan.rootJobId
+            : String.valueOf(shardSummary.get("jobId"));
+
+        String checkpointPrefix = parallelShardCheckpointPrefix(plan.rootOutputPrefix, plan.runId, shardJobId);
+        Path shardSnapshot = tempDir.resolve("shard-" + shardIndex + ".json");
+        if (!storageService.downloadFromPrefix(
+            checkpointPrefix, SNAPSHOT_FILE_NAME, shardSnapshot.toAbsolutePath().toString())) {
+          LOG.warn(
+              "event=job.parallel.merge.shard_snapshot_missing rootJobId={} runId={} shardIndex={}",
+              plan.rootJobId, plan.runId, shardIndex);
+          continue;
+        }
+
+        com.fasterxml.jackson.databind.JsonNode shardNode = objectMapper.readTree(shardSnapshot.toFile());
+        if (!shardNode.isArray()) {
+          continue;
+        }
+        for (int i = shardStart; i < shardEnd && i < shardNode.size() && i < baseArray.size(); i++) {
+          com.fasterxml.jackson.databind.JsonNode shardTc = shardNode.get(i);
+          com.fasterxml.jackson.databind.node.ObjectNode baseTc =
+              (com.fasterxml.jackson.databind.node.ObjectNode) baseArray.get(i);
+          if (shardTc.has("correctness")) {
+            baseTc.set("correctness", shardTc.get("correctness").deepCopy());
+          }
+          if (shardTc.has("output")) {
+            baseTc.set("output", shardTc.get("output").deepCopy());
+          }
+        }
+        LOG.info(
+            "event=job.parallel.merge.shard_applied rootJobId={} runId={} shardIndex={} range=[{},{})",
+            plan.rootJobId, plan.runId, shardIndex, shardStart, shardEnd);
+      }
+
+      // Write merged pool and upload to root's output prefix so the root loads it on resume
+      Path mergedSnapshot = tempDir.resolve("merged.json");
+      objectMapper.writeValue(mergedSnapshot.toFile(), baseArray);
+      storageService.uploadToPrefix(plan.rootOutputPrefix, mergedSnapshot, SNAPSHOT_FILE_NAME);
+      LOG.info(
+          "event=job.parallel.merge.snapshot_uploaded rootJobId={} runId={} totalShards={}",
+          plan.rootJobId, plan.runId, plan.totalShards);
+
+    } catch (Exception e) {
+      LOG.error(
+          "event=job.parallel.merge.failed rootJobId={} runId={} error={}",
+          plan.rootJobId, plan.runId, e.getMessage(), e);
+    } finally {
+      if (tempDir != null) {
+        try {
+          Files.walk(tempDir)
+              .sorted(java.util.Comparator.reverseOrder())
+              .forEach(p -> { try { Files.delete(p); } catch (Exception ignored) {} });
+        } catch (Exception ignored) {}
+      }
+    }
+  }
+
+  // Writes a plan JSON to GCS when parallelExecuteDryRun=true. Lets you see exactly what
+  // would be dispatched (shard count, index ranges, thresholds) without spinning up child VMs.
+  private void writeParallelDryRunPlan(
+      JobTicket ticket,
+      ParallelExecutePlan plan,
+      int startIndex,
+      int endIndex,
+      int totalTests) {
+    try {
+      List<Map<String, Object>> shardPlans = new ArrayList<>();
+      for (int s = 0; s < plan.totalShards; s++) {
+        int ss = startIndex + (s * plan.shardSize);
+        int se = Math.min(endIndex, ss + plan.shardSize);
+        Map<String, Object> shardPlan = new HashMap<>();
+        shardPlan.put("shardIndex", s);
+        shardPlan.put("rangeStart", ss);
+        shardPlan.put("rangeEnd", se);
+        shardPlan.put("rangeSize", Math.max(0, se - ss));
+        shardPlans.add(shardPlan);
+      }
+      Map<String, Object> payload = new HashMap<>();
+      payload.put("dryRun", true);
+      payload.put("runId", plan.runId);
+      payload.put("rootJobId", plan.rootJobId);
+      payload.put("totalTests", totalTests);
+      payload.put("requestedStartIndex", startIndex);
+      payload.put("requestedEndIndex", endIndex);
+      payload.put("threshold", properties.getParallelExecuteThreshold());
+      payload.put("shardSize", plan.shardSize);
+      payload.put("totalShards", plan.totalShards);
+      payload.put("rootAutoMode", plan.rootAutoMode);
+      payload.put("parallelEnabled", properties.isParallelExecuteEnabled());
+      payload.put("shardPlan", shardPlans);
+      payload.put("createdAt", Instant.now().toString());
+      storageService.writeTextToPrefix(
+          plan.rootOutputPrefix,
+          "parallel/" + plan.runId + "/debug-plan.json",
+          objectMapper.writeValueAsString(payload),
+          "application/json");
+    } catch (Exception e) {
+      LOG.warn(
+          "event=job.parallel.dry_run.write_failed rootJobId={} error={}",
+          plan.rootJobId, e.getMessage());
+    }
   }
 
   private String parallelChildOutputPrefix(String rootOutputPrefix, String runId, String childJobId) {
